@@ -39,6 +39,14 @@ grambiz-ai/
   - Client-side **MapLibre GL JS** map (`https://tiles.openfreemap.org/styles/liberty`) centered initially on India with visible OpenStreetMap attribution
   - Explicit location search form, `1 km` / `2 km` radius toggle, category filters, interactive business list, and map markers
 
+### Milestone 3: Market Intelligence Engine
+- **Backend (`apps/api/app/`)**:
+  - `GET /api/v1/market/analyze?lat=...&lon=...&radius_m=1000&business_type=...` — computes explainable market analytics reusing the 6-hour Overpass cache (no duplicate external requests)
+  - Supports 7 business profiles (`computer_centre`, `pharmacy`, `grocery_store`, `stationery_shop`, `restaurant`, `clothing_store`, `coaching_centre`)
+  - Haversine distance statistics, POI/competitor density per km², nearby facility counts, `scikit-learn` DBSCAN spatial clustering (radians + Haversine, `eps=250 m`, `min_samples=3`, noise excluded), coverage warnings, and per-metric calculation explanations
+- **Frontend (`apps/web/`)**:
+  - Business type selector, Market Overview KPI cards, category distribution chart, distance analysis, 5 nearest matching competitors, nearby facility indicators, DBSCAN cluster markers on the MapLibre map, and metric explainability cards
+
 ## Prerequisites
 
 - **Node.js** 20+ (verified on 25.9.0) and **npm**

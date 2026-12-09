@@ -39,6 +39,12 @@ class Settings(BaseModel):
     nominatim_cache_ttl_seconds: int = Field(default=3600)
     overpass_cache_ttl_seconds: int = Field(default=21600)
     max_radius_meters: int = Field(default=2000)
+    cluster_radius_meters: float = Field(
+        default_factory=lambda: float(os.getenv("CLUSTER_RADIUS_METERS", "250.0"))
+    )
+    cluster_min_samples: int = Field(
+        default_factory=lambda: int(os.getenv("CLUSTER_MIN_SAMPLES", "3"))
+    )
 
 
 @lru_cache

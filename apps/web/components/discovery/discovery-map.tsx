@@ -11,6 +11,7 @@ import {
 import "maplibre-gl/dist/maplibre-gl.css";
 
 import type { LocationCandidate, PlaceFeature } from "@/lib/discovery-types";
+import type { ClusterInfo } from "@/lib/market-types";
 
 const INDIA_CENTER: [number, number] = [78.9629, 20.5937];
 const INDIA_ZOOM = 4.3;
@@ -28,6 +29,7 @@ interface DiscoveryMapProps {
   selectedLocation: LocationCandidate | null;
   radiusM: 1000 | 2000;
   places: PlaceFeature[];
+  clusters?: ClusterInfo[];
   selectedPlaceId: string | null;
   onSelectPlace: (place: PlaceFeature) => void;
 }
@@ -36,6 +38,7 @@ export function DiscoveryMap({
   selectedLocation,
   radiusM,
   places,
+  clusters = [],
   selectedPlaceId,
   onSelectPlace,
 }: DiscoveryMapProps) {
@@ -43,6 +46,7 @@ export function DiscoveryMap({
   const mapRef = useRef<MapLibreMap | null>(null);
   const centerMarkerRef = useRef<Marker | null>(null);
   const placeMarkersRef = useRef<Map<string, Marker>>(new Map());
+  const clusterMarkersRef = useRef<Marker[]>([]);
   const onSelectPlaceRef = useRef(onSelectPlace);
 
   useEffect(() => {
@@ -81,6 +85,8 @@ export function DiscoveryMap({
       centerMarkerRef.current = null;
       markersMap.forEach((marker) => marker.remove());
       markersMap.clear();
+      clusterMarkersRef.current.forEach((marker) => marker.remove());
+      clusterMarkersRef.current = [];
       map.remove();
       mapRef.current = null;
     };
@@ -159,6 +165,39 @@ export function DiscoveryMap({
       placeMarkersRef.current.set(place.properties.id, marker);
     }
   }, [places, selectedPlaceId]);
+
+  // Render DBSCAN cluster centroids when available.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) {
+      return;
+    }
+
+    clusterMarkersRef.current.forEach((marker) => marker.remove());
+    clusterMarkersRef.current = [];
+
+    for (const cluster of clusters) {
+      const el = document.createElement("div");
+      el.className =
+        "flex h-7 w-7 items-center justify-center rounded-full border-2 border-white bg-indigo-600 text-[11px] font-bold text-white shadow-md ring-4 ring-indigo-500/25";
+      el.textContent = String(cluster.member_count);
+      el.title = `Cluster #${cluster.cluster_id + 1}: ${cluster.member_count} POIs`;
+
+      const summary = Object.entries(cluster.categories)
+        .map(([cat, count]) => `${cat}: ${count}`)
+        .join(", ");
+      const popup = new Popup({ offset: 14, closeButton: false }).setText(
+        `Cluster #${cluster.cluster_id + 1} (${cluster.member_count} POIs) — ${summary}`,
+      );
+
+      const marker = new Marker({ element: el })
+        .setLngLat([cluster.centroid_lon, cluster.centroid_lat])
+        .setPopup(popup)
+        .addTo(map);
+
+      clusterMarkersRef.current.push(marker);
+    }
+  }, [clusters]);
 
   // Focus map on the selected business when clicked from the list or marker.
   useEffect(() => {

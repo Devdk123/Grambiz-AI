@@ -1,6 +1,7 @@
 """Overpass API service for bounded nearby OpenStreetMap POI discovery."""
 
 import asyncio
+from datetime import datetime, timezone
 import httpx
 
 from app.core.config import get_settings
@@ -28,13 +29,18 @@ def _build_overpass_query(lat: float, lon: float, radius_m: int, category: Place
     """Build a small, bounded Overpass QL query for the requested category."""
     filters: list[str] = []
 
-    if category in (PlaceCategory.ALL, PlaceCategory.SHOPS):
+    if category == PlaceCategory.ALL:
         filters.append(f'nwr["shop"](around:{radius_m},{lat},{lon});')
-    if category in (PlaceCategory.ALL, PlaceCategory.SCHOOLS):
+        filters.append(
+            f'nwr["amenity"~"^(school|hospital|clinic|bank|atm|pharmacy|restaurant|cafe|fast_food|college|training)$"](around:{radius_m},{lat},{lon});'
+        )
+    elif category == PlaceCategory.SHOPS:
+        filters.append(f'nwr["shop"](around:{radius_m},{lat},{lon});')
+    elif category == PlaceCategory.SCHOOLS:
         filters.append(f'nwr["amenity"="school"](around:{radius_m},{lat},{lon});')
-    if category in (PlaceCategory.ALL, PlaceCategory.HOSPITALS):
+    elif category == PlaceCategory.HOSPITALS:
         filters.append(f'nwr["amenity"~"^(hospital|clinic)$"](around:{radius_m},{lat},{lon});')
-    if category in (PlaceCategory.ALL, PlaceCategory.BANKS):
+    elif category == PlaceCategory.BANKS:
         filters.append(f'nwr["amenity"~"^(bank|atm)$"](around:{radius_m},{lat},{lon});')
 
     body = "\n  ".join(filters)
@@ -150,29 +156,33 @@ def _normalize_elements(elements: list[object]) -> list[PlaceFeature]:
     return features
 
 
-async def find_nearby_places(
+async def find_nearby_places_with_timestamp(
     lat: float,
     lon: float,
     radius_m: int,
     category: PlaceCategory,
-) -> PlaceFeatureCollection:
-    """Query Overpass API sequentially with >= 6h caching and normalize to GeoJSON."""
+) -> tuple[PlaceFeatureCollection, str]:
+    """Query Overpass API sequentially with >= 6h caching and return (collection, timestamp)."""
     rounded_lat = round(lat, 5)
     rounded_lon = round(lon, 5)
     cache_key = f"overpass:{rounded_lat}:{rounded_lon}:{radius_m}:{category.value}"
 
-    cached_features = _overpass_cache.get(cache_key)
-    if cached_features is not None:
-        return PlaceFeatureCollection(
-            features=cached_features,
-            metadata=PlaceCollectionMetadata(
-                lat=lat,
-                lon=lon,
-                radius_m=radius_m,
-                category=category,
-                count=len(cached_features),
-                cached=True,
+    cached_entry = _overpass_cache.get(cache_key)
+    if cached_entry is not None:
+        cached_features, cached_ts = cached_entry
+        return (
+            PlaceFeatureCollection(
+                features=cached_features,
+                metadata=PlaceCollectionMetadata(
+                    lat=lat,
+                    lon=lon,
+                    radius_m=radius_m,
+                    category=category,
+                    count=len(cached_features),
+                    cached=True,
+                ),
             ),
+            cached_ts,
         )
 
     settings = get_settings()
@@ -186,16 +196,20 @@ async def find_nearby_places(
     async with _overpass_lock:
         cached_after_wait = _overpass_cache.get(cache_key)
         if cached_after_wait is not None:
-            return PlaceFeatureCollection(
-                features=cached_after_wait,
-                metadata=PlaceCollectionMetadata(
-                    lat=lat,
-                    lon=lon,
-                    radius_m=radius_m,
-                    category=category,
-                    count=len(cached_after_wait),
-                    cached=True,
+            cached_features, cached_ts = cached_after_wait
+            return (
+                PlaceFeatureCollection(
+                    features=cached_features,
+                    metadata=PlaceCollectionMetadata(
+                        lat=lat,
+                        lon=lon,
+                        radius_m=radius_m,
+                        category=category,
+                        count=len(cached_features),
+                        cached=True,
+                    ),
                 ),
+                cached_ts,
             )
 
         try:
@@ -244,16 +258,40 @@ async def find_nearby_places(
         )
 
     features = _normalize_elements(elements)
-    _overpass_cache.set(cache_key, features, settings.overpass_cache_ttl_seconds)
-
-    return PlaceFeatureCollection(
-        features=features,
-        metadata=PlaceCollectionMetadata(
-            lat=lat,
-            lon=lon,
-            radius_m=radius_m,
-            category=category,
-            count=len(features),
-            cached=False,
-        ),
+    fetched_ts = datetime.now(timezone.utc).isoformat()
+    _overpass_cache.set(
+        cache_key,
+        (features, fetched_ts),
+        settings.overpass_cache_ttl_seconds,
     )
+
+    return (
+        PlaceFeatureCollection(
+            features=features,
+            metadata=PlaceCollectionMetadata(
+                lat=lat,
+                lon=lon,
+                radius_m=radius_m,
+                category=category,
+                count=len(features),
+                cached=False,
+            ),
+        ),
+        fetched_ts,
+    )
+
+
+async def find_nearby_places(
+    lat: float,
+    lon: float,
+    radius_m: int,
+    category: PlaceCategory,
+) -> PlaceFeatureCollection:
+    """Query Overpass API sequentially with >= 6h caching and normalize to GeoJSON."""
+    collection, _ = await find_nearby_places_with_timestamp(
+        lat=lat,
+        lon=lon,
+        radius_m=radius_m,
+        category=category,
+    )
+    return collection

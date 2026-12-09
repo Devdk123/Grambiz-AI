@@ -3,8 +3,10 @@
 from fastapi import APIRouter
 
 from app.api.v1.locations import router as locations_router
+from app.api.v1.market import router as market_router
 from app.api.v1.places import router as places_router
 
 api_v1_router = APIRouter(prefix="/api/v1")
 api_v1_router.include_router(locations_router)
 api_v1_router.include_router(places_router)
+api_v1_router.include_router(market_router)
