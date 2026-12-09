@@ -11,6 +11,7 @@ import {
 import "maplibre-gl/dist/maplibre-gl.css";
 
 import type { LocationCandidate, PlaceFeature } from "@/lib/discovery-types";
+import { ensureMapLibreWorker } from "@/lib/maplibre-worker";
 import type { ClusterInfo } from "@/lib/market-types";
 
 const INDIA_CENTER: [number, number] = [78.9629, 20.5937];
@@ -58,6 +59,8 @@ export function DiscoveryMap({
     if (!containerRef.current || mapRef.current) {
       return;
     }
+
+    ensureMapLibreWorker();
 
     const map = new MapLibreMap({
       container: containerRef.current,

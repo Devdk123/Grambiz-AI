@@ -85,6 +85,15 @@ npm run dev
 
 - Frontend URL: `http://localhost:3000`
 
+#### MapLibre GL JS v6 Web Worker Configuration
+
+MapLibre GL JS v6 loads its Web Worker as an ES module (`maplibre-gl-worker.mjs` with sibling `maplibre-gl-shared.mjs`). Under Next.js 16 + Turbopack, the default relative worker URL cannot be resolved from bundled chunk paths.
+
+To serve the worker from the same origin without an external CDN:
+- `apps/web/scripts/copy-maplibre-worker.mjs` copies `maplibre-gl-worker.mjs` and `maplibre-gl-shared.mjs` from `node_modules/maplibre-gl/dist/` into `apps/web/public/maplibre/`.
+- `predev` and `prebuild` hooks in `apps/web/package.json` run this copy script automatically before `npm run dev` and `npm run build`.
+- `apps/web/lib/maplibre-worker.ts` calls `setWorkerUrl("/maplibre/maplibre-gl-worker.mjs")` in the browser before any `Map` instance is created.
+
 ### 4. Production Build & Tests
 
 From `D:\Development\Projects\grambiz-ai\apps\web`:
