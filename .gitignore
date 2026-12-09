@@ -1,0 +1,48 @@
+# Dependencies & Virtual Environments
+node_modules/
+.venv/
+venv/
+env/
+
+# Next.js & Frontend Builds
+.next/
+out/
+build/
+coverage/
+*.tsbuildinfo
+
+# Python Bytecode & Caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Environment Variables (keep .env.example)
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# Logs & OS Artifacts
+*.log
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+.DS_Store
+Thumbs.db
+
+# ML Artifacts & Large Local Data
+ml/notebooks/.ipynb_checkpoints/
+ml/datasets/*.csv
+ml/datasets/*.parquet
+ml/models/*.pkl
+ml/models/*.joblib
+ml/models/*.onnx
+mlruns/
+
+# IDE
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
