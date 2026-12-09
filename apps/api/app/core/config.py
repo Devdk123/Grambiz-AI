@@ -21,6 +21,24 @@ class Settings(BaseModel):
             os.getenv("CORS_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000")
         )
     )
+    nominatim_base_url: str = Field(
+        default_factory=lambda: os.getenv(
+            "NOMINATIM_BASE_URL", "https://nominatim.openstreetmap.org"
+        )
+    )
+    overpass_base_url: str = Field(
+        default_factory=lambda: os.getenv(
+            "OVERPASS_BASE_URL", "https://overpass-api.de/api/interpreter"
+        )
+    )
+    osm_user_agent: str = Field(
+        default_factory=lambda: os.getenv("OSM_USER_AGENT", "GramBizAI/0.1")
+    )
+    http_timeout_seconds: float = Field(default=15.0)
+    nominatim_min_interval_seconds: float = Field(default=1.0)
+    nominatim_cache_ttl_seconds: int = Field(default=3600)
+    overpass_cache_ttl_seconds: int = Field(default=21600)
+    max_radius_meters: int = Field(default=2000)
 
 
 @lru_cache

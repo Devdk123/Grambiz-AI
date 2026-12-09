@@ -1,4 +1,5 @@
 import { ApiStatusBadge } from "@/components/api-status-badge";
+import { DiscoveryWorkspace } from "@/components/discovery/discovery-workspace";
 
 interface CapabilityCard {
   title: string;
@@ -136,6 +137,8 @@ export default function Home() {
 
         {/* Main Content */}
         <main className="flex-1 space-y-8">
+          <DiscoveryWorkspace />
+
           {/* Hero / Workspace Summary */}
           <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-8">
             <div className="inline-flex items-center gap-2 rounded-full bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">

@@ -1,11 +1,14 @@
 """FastAPI entrypoint for the GramBiz AI backend."""
 
 from datetime import datetime, timezone
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
+from app.api.v1.router import api_v1_router
 from app.core.config import get_settings
+from app.core.exceptions import UpstreamServiceError
 
 settings = get_settings()
 
@@ -26,6 +29,19 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+app.include_router(api_v1_router)
+
+
+@app.exception_handler(UpstreamServiceError)
+async def upstream_service_exception_handler(
+    _request: Request, exc: UpstreamServiceError
+) -> JSONResponse:
+    """Return structured JSON errors for upstream Nominatim/Overpass failures."""
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={"detail": exc.message, "provider": exc.provider},
+    )
 
 
 class HealthResponse(BaseModel):

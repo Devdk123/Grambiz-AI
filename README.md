@@ -22,14 +22,22 @@ grambiz-ai/
 └── README.md
 ```
 
-## Current Milestone: Foundation
+## Current Milestones
 
-Implemented in this milestone:
+### Milestone 1: Foundation
 - Next.js App Router + TypeScript + Tailwind CSS dashboard shell (`apps/web`)
 - FastAPI + Pydantic backend with `/health` and `/` endpoints (`apps/api`)
 - Local CORS configuration allowing `http://localhost:3000` and `http://127.0.0.1:3000`
 - Live API health status indicator in the frontend header
 - Environment variable templates (`.env.example`) without credentials
+
+### Milestone 2: Hyperlocal Business Discovery
+- **Backend (`apps/api/app/`)**:
+  - `GET /api/v1/locations/search?q=...` — explicit-submission Nominatim geocoding with `User-Agent: GramBizAI/0.1`, 1 req/sec rate limiting, and in-memory TTL caching
+  - `GET /api/v1/places/nearby?lat=...&lon=...&radius_m=1000&category=all` — sequential Overpass API POI discovery (`radius_m <= 2000`, categories: `all`, `shops`, `schools`, `hospitals`, `banks`), 6-hour caching, and GeoJSON `FeatureCollection` normalization
+- **Frontend (`apps/web/`)**:
+  - Client-side **MapLibre GL JS** map (`https://tiles.openfreemap.org/styles/liberty`) centered initially on India with visible OpenStreetMap attribution
+  - Explicit location search form, `1 km` / `2 km` radius toggle, category filters, interactive business list, and map markers
 
 ## Prerequisites
 
@@ -69,10 +77,17 @@ npm run dev
 
 - Frontend URL: `http://localhost:3000`
 
-### 4. Production Build Check (Frontend)
+### 4. Production Build & Tests
 
 From `D:\Development\Projects\grambiz-ai\apps\web`:
 
 ```powershell
+npm run lint
 npm run build
+```
+
+From `D:\Development\Projects\grambiz-ai\apps\api`:
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
 ```

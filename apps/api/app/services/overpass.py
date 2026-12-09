@@ -1,0 +1,259 @@
+"""Overpass API service for bounded nearby OpenStreetMap POI discovery."""
+
+import asyncio
+import httpx
+
+from app.core.config import get_settings
+from app.core.exceptions import UpstreamServiceError
+from app.schemas.discovery import (
+    GeoJSONPoint,
+    PlaceCategory,
+    PlaceCollectionMetadata,
+    PlaceFeature,
+    PlaceFeatureCollection,
+    PlaceProperties,
+)
+from app.services.cache import TTLCache
+
+_overpass_cache = TTLCache(max_entries=256)
+_overpass_lock = asyncio.Lock()
+
+
+def clear_overpass_cache() -> None:
+    """Clear the Overpass POI cache (primarily for tests)."""
+    _overpass_cache.clear()
+
+
+def _build_overpass_query(lat: float, lon: float, radius_m: int, category: PlaceCategory) -> str:
+    """Build a small, bounded Overpass QL query for the requested category."""
+    filters: list[str] = []
+
+    if category in (PlaceCategory.ALL, PlaceCategory.SHOPS):
+        filters.append(f'nwr["shop"](around:{radius_m},{lat},{lon});')
+    if category in (PlaceCategory.ALL, PlaceCategory.SCHOOLS):
+        filters.append(f'nwr["amenity"="school"](around:{radius_m},{lat},{lon});')
+    if category in (PlaceCategory.ALL, PlaceCategory.HOSPITALS):
+        filters.append(f'nwr["amenity"~"^(hospital|clinic)$"](around:{radius_m},{lat},{lon});')
+    if category in (PlaceCategory.ALL, PlaceCategory.BANKS):
+        filters.append(f'nwr["amenity"~"^(bank|atm)$"](around:{radius_m},{lat},{lon});')
+
+    body = "\n  ".join(filters)
+    return (
+        "[out:json][timeout:15];\n"
+        "(\n"
+        f"  {body}\n"
+        ");\n"
+        "out center 100;"
+    )
+
+
+def _classify_place(tags: dict[str, str]) -> str:
+    """Map OSM tags to a GramBiz AI category label."""
+    if "shop" in tags:
+        return "shops"
+    amenity = tags.get("amenity", "")
+    if amenity == "school":
+        return "schools"
+    if amenity in ("hospital", "clinic"):
+        return "hospitals"
+    if amenity in ("bank", "atm"):
+        return "banks"
+    return "other"
+
+
+def _extract_address(tags: dict[str, str]) -> str | None:
+    """Construct a concise address string from OSM addr:* tags if present."""
+    parts = [
+        tags.get("addr:housenumber"),
+        tags.get("addr:street"),
+        tags.get("addr:suburb") or tags.get("addr:neighbourhood"),
+        tags.get("addr:city") or tags.get("addr:town") or tags.get("addr:village"),
+        tags.get("addr:postcode"),
+    ]
+    cleaned = [part.strip() for part in parts if part and part.strip()]
+    return ", ".join(cleaned) if cleaned else None
+
+
+def _extract_coordinates(element: dict[str, object]) -> tuple[float, float] | None:
+    """Return (lon, lat) from an Overpass node, way, or relation element."""
+    if "lon" in element and "lat" in element:
+        try:
+            return (float(element["lon"]), float(element["lat"]))  # type: ignore[arg-type]
+        except (TypeError, ValueError):
+            return None
+
+    center = element.get("center")
+    if isinstance(center, dict) and "lon" in center and "lat" in center:
+        try:
+            return (float(center["lon"]), float(center["lat"]))
+        except (TypeError, ValueError):
+            return None
+
+    return None
+
+
+def _normalize_elements(elements: list[object]) -> list[PlaceFeature]:
+    """Normalize raw Overpass elements into GeoJSON PlaceFeature objects."""
+    features: list[PlaceFeature] = []
+    seen_ids: set[str] = set()
+
+    for element in elements:
+        if not isinstance(element, dict):
+            continue
+
+        coords = _extract_coordinates(element)
+        if coords is None:
+            continue
+
+        osm_type = str(element.get("type", "node"))
+        raw_id = element.get("id")
+        if not isinstance(raw_id, int):
+            continue
+
+        feature_id = f"{osm_type}/{raw_id}"
+        if feature_id in seen_ids:
+            continue
+        seen_ids.add(feature_id)
+
+        raw_tags = element.get("tags")
+        tags: dict[str, str] = {}
+        if isinstance(raw_tags, dict):
+            tags = {str(k): str(v) for k, v in raw_tags.items() if v is not None}
+
+        category_label = _classify_place(tags)
+        fallback_name = (
+            tags.get("shop")
+            or tags.get("amenity")
+            or category_label.rstrip("s").capitalize()
+        )
+        name = tags.get("name") or tags.get("brand") or f"Unnamed {fallback_name}"
+
+        features.append(
+            PlaceFeature(
+                geometry=GeoJSONPoint(coordinates=coords),
+                properties=PlaceProperties(
+                    id=feature_id,
+                    name=name,
+                    category=category_label,
+                    osm_type=osm_type,
+                    osm_id=raw_id,
+                    address=_extract_address(tags),
+                    tags={
+                        k: v
+                        for k, v in tags.items()
+                        if k in ("shop", "amenity", "brand", "phone", "opening_hours")
+                    },
+                ),
+            )
+        )
+
+    return features
+
+
+async def find_nearby_places(
+    lat: float,
+    lon: float,
+    radius_m: int,
+    category: PlaceCategory,
+) -> PlaceFeatureCollection:
+    """Query Overpass API sequentially with >= 6h caching and normalize to GeoJSON."""
+    rounded_lat = round(lat, 5)
+    rounded_lon = round(lon, 5)
+    cache_key = f"overpass:{rounded_lat}:{rounded_lon}:{radius_m}:{category.value}"
+
+    cached_features = _overpass_cache.get(cache_key)
+    if cached_features is not None:
+        return PlaceFeatureCollection(
+            features=cached_features,
+            metadata=PlaceCollectionMetadata(
+                lat=lat,
+                lon=lon,
+                radius_m=radius_m,
+                category=category,
+                count=len(cached_features),
+                cached=True,
+            ),
+        )
+
+    settings = get_settings()
+    overpass_ql = _build_overpass_query(lat, lon, radius_m, category)
+    headers = {
+        "User-Agent": settings.osm_user_agent,
+        "Accept": "application/json",
+    }
+
+    # Serialize Overpass queries across the application (no parallel queries).
+    async with _overpass_lock:
+        cached_after_wait = _overpass_cache.get(cache_key)
+        if cached_after_wait is not None:
+            return PlaceFeatureCollection(
+                features=cached_after_wait,
+                metadata=PlaceCollectionMetadata(
+                    lat=lat,
+                    lon=lon,
+                    radius_m=radius_m,
+                    category=category,
+                    count=len(cached_after_wait),
+                    cached=True,
+                ),
+            )
+
+        try:
+            async with httpx.AsyncClient(
+                timeout=settings.http_timeout_seconds,
+                headers=headers,
+            ) as client:
+                response = await client.post(
+                    settings.overpass_base_url,
+                    data={"data": overpass_ql},
+                )
+        except httpx.TimeoutException as exc:
+            raise UpstreamServiceError(
+                status_code=504,
+                message="Nearby business query timed out at Overpass API.",
+                provider="overpass",
+            ) from exc
+        except httpx.RequestError as exc:
+            raise UpstreamServiceError(
+                status_code=503,
+                message="Overpass API is currently unavailable.",
+                provider="overpass",
+            ) from exc
+
+    # Respect HTTP 429 and avoid automatic retry loops.
+    if response.status_code == 429:
+        raise UpstreamServiceError(
+            status_code=429,
+            message="OpenStreetMap Overpass API rate limit reached. Please retry later.",
+            provider="overpass",
+        )
+    if response.status_code >= 400:
+        raise UpstreamServiceError(
+            status_code=502,
+            message=f"Overpass API returned HTTP {response.status_code}.",
+            provider="overpass",
+        )
+
+    payload = response.json()
+    elements = payload.get("elements") if isinstance(payload, dict) else None
+    if not isinstance(elements, list):
+        raise UpstreamServiceError(
+            status_code=502,
+            message="Unexpected response format from Overpass API.",
+            provider="overpass",
+        )
+
+    features = _normalize_elements(elements)
+    _overpass_cache.set(cache_key, features, settings.overpass_cache_ttl_seconds)
+
+    return PlaceFeatureCollection(
+        features=features,
+        metadata=PlaceCollectionMetadata(
+            lat=lat,
+            lon=lon,
+            radius_m=radius_m,
+            category=category,
+            count=len(features),
+            cached=False,
+        ),
+    )
