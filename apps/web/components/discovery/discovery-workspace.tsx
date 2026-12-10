@@ -447,6 +447,7 @@ export function DiscoveryWorkspace() {
 
       <MarketIntelligencePanel
         analysis={marketAnalysis}
+        locationName={selectedLocation?.display_name}
         loading={loadingMarket}
         error={marketError}
         hasSearched={hasSearched}

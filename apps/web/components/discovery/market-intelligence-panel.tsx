@@ -1,9 +1,13 @@
 "use client";
 
+import { useState } from "react";
+
+import { downloadMarketAnalysisCsv } from "@/lib/market-csv";
 import type { MarketAnalysisResponse } from "@/lib/market-types";
 
 interface MarketIntelligencePanelProps {
   analysis: MarketAnalysisResponse | null;
+  locationName?: string | null;
   loading: boolean;
   error: string | null;
   hasSearched: boolean;
@@ -21,11 +25,29 @@ function formatDistance(meters: number | null): string {
 
 export function MarketIntelligencePanel({
   analysis,
+  locationName,
   loading,
   error,
   hasSearched,
   onSelectPlaceId,
 }: MarketIntelligencePanelProps) {
+  const [lastExport, setLastExport] = useState<{
+    analysisRef: MarketAnalysisResponse;
+    filename: string;
+  } | null>(null);
+
+  const exportFeedback =
+    analysis && lastExport?.analysisRef === analysis
+      ? `Downloaded ${lastExport.filename}`
+      : null;
+
+  function handleExportCsv() {
+    if (!analysis) {
+      return;
+    }
+    const filename = downloadMarketAnalysisCsv(analysis, locationName);
+    setLastExport({ analysisRef: analysis, filename });
+  }
   if (loading) {
     return (
       <section
@@ -93,12 +115,31 @@ export function MarketIntelligencePanel({
             {analysis.cached ? " (cached)" : ""}
           </p>
         </div>
-        <span className="inline-flex items-center rounded-full bg-indigo-50 px-3 py-1 text-xs font-medium text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
-          {analysis.clustering.cluster_count} spatial cluster
-          {analysis.clustering.cluster_count === 1 ? "" : "s"} (DBSCAN{" "}
-          {analysis.clustering.eps_meters} m)
-        </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="inline-flex items-center rounded-full bg-indigo-50 px-3 py-1 text-xs font-medium text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
+            {analysis.clustering.cluster_count} spatial cluster
+            {analysis.clustering.cluster_count === 1 ? "" : "s"} (DBSCAN{" "}
+            {analysis.clustering.eps_meters} m)
+          </span>
+          <button
+            type="button"
+            onClick={handleExportCsv}
+            disabled={!analysis || loading}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+          >
+            Export CSV
+          </button>
+        </div>
       </div>
+
+      {exportFeedback && (
+        <div
+          role="status"
+          className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-700 dark:border-emerald-900/60 dark:bg-emerald-950/50 dark:text-emerald-300"
+        >
+          {exportFeedback}
+        </div>
+      )}
 
       {/* Coverage Warnings */}
       <div className="rounded-xl border border-amber-200 bg-amber-50/80 p-3.5 text-xs text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200">
