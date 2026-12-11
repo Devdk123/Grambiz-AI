@@ -1,5 +1,6 @@
 import { ApiStatusBadge } from "@/components/api-status-badge";
 import { DiscoveryWorkspace } from "@/components/discovery/discovery-workspace";
+import { FeasibilityCalculator } from "@/components/feasibility/feasibility-calculator";
 
 interface CapabilityCard {
   title: string;
@@ -138,6 +139,8 @@ export default function Home() {
         {/* Main Content */}
         <main className="flex-1 space-y-8">
           <DiscoveryWorkspace />
+
+          <FeasibilityCalculator />
 
           {/* Hero / Workspace Summary */}
           <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-8">

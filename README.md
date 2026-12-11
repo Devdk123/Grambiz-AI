@@ -45,7 +45,13 @@ grambiz-ai/
   - Supports 7 business profiles (`computer_centre`, `pharmacy`, `grocery_store`, `stationery_shop`, `restaurant`, `clothing_store`, `coaching_centre`)
   - Haversine distance statistics, POI/competitor density per km², nearby facility counts, `scikit-learn` DBSCAN spatial clustering (radians + Haversine, `eps=250 m`, `min_samples=3`, noise excluded), coverage warnings, and per-metric calculation explanations
 - **Frontend (`apps/web/`)**:
-  - Business type selector, Market Overview KPI cards, category distribution chart, distance analysis, 5 nearest matching competitors, nearby facility indicators, DBSCAN cluster markers on the MapLibre map, and metric explainability cards
+  - Business type selector, Market Overview KPI cards, category distribution chart, distance analysis, 5 nearest matching competitors, nearby facility indicators, DBSCAN cluster markers on the MapLibre map, metric explainability cards, and Excel-compatible CSV report export
+
+### Business Feasibility & Financial Scenarios
+- **Backend (`apps/api/app/`)**:
+  - `POST /api/v1/feasibility/calculate` — deterministic financial scenario engine computing Conservative (`75%`), Base (`100%`), and Optimistic (`125%`) projections (monthly revenue, gross/net profit, break-even months, annual ROI %, and break-even daily customers) from user-supplied assumptions
+- **Frontend (`apps/web/`)**:
+  - Interactive `FeasibilityCalculator` panel in the dashboard with INR formatting, scenario comparison cards, and formula/assumption transparency
 
 ## Prerequisites
 
