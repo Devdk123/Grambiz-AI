@@ -2,8 +2,8 @@
 
 from psycopg_pool import AsyncConnectionPool
 
-from app.core.config import get_settings
-from app.schemas.discovery import PlaceCategory
+from app.core.config import Settings, get_settings
+from app.schemas.discovery import PlaceCategory, PlaceFeatureCollection
 from app.schemas.market import (
     BusinessType,
     MarketAnalysisResponse,
@@ -75,23 +75,17 @@ def _build_explanations(
     ]
 
 
-async def analyze_market(
+def build_market_analysis_from_collection(
     lat: float,
     lon: float,
     radius_m: int,
     business_type: BusinessType,
-    db_pool: AsyncConnectionPool | None = None,
+    collection: PlaceFeatureCollection,
+    data_timestamp: str,
+    settings: Settings | None = None,
 ) -> MarketAnalysisResponse:
-    """Compute explainable market intelligence from cached or fresh Overpass POIs."""
-    settings = get_settings()
-    collection, data_timestamp = await find_nearby_places_with_timestamp(
-        lat=lat,
-        lon=lon,
-        radius_m=radius_m,
-        category=PlaceCategory.ALL,
-        db_pool=db_pool,
-    )
-
+    """Compute explainable market intelligence from an existing PlaceFeatureCollection."""
+    cfg = settings or get_settings()
     features = collection.features
     total_pois = len(features)
     area_sq_km = round(circle_area_sq_km(radius_m), 2)
@@ -106,8 +100,8 @@ async def analyze_market(
     )
     clustering = cluster_pois_dbscan(
         features=features,
-        eps_meters=settings.cluster_radius_meters,
-        min_samples=settings.cluster_min_samples,
+        eps_meters=cfg.cluster_radius_meters,
+        min_samples=cfg.cluster_min_samples,
     )
 
     poi_density = round(total_pois / area_sq_km, 2) if area_sq_km > 0 else 0.0
@@ -147,8 +141,35 @@ async def analyze_market(
         explanations=_build_explanations(
             radius_m=radius_m,
             area_sq_km=area_sq_km,
-            eps_meters=settings.cluster_radius_meters,
-            min_samples=settings.cluster_min_samples,
+            eps_meters=cfg.cluster_radius_meters,
+            min_samples=cfg.cluster_min_samples,
             business_label=business_label,
         ),
+    )
+
+
+async def analyze_market(
+    lat: float,
+    lon: float,
+    radius_m: int,
+    business_type: BusinessType,
+    db_pool: AsyncConnectionPool | None = None,
+) -> MarketAnalysisResponse:
+    """Compute explainable market intelligence from cached or fresh Overpass POIs."""
+    settings = get_settings()
+    collection, data_timestamp = await find_nearby_places_with_timestamp(
+        lat=lat,
+        lon=lon,
+        radius_m=radius_m,
+        category=PlaceCategory.ALL,
+        db_pool=db_pool,
+    )
+    return build_market_analysis_from_collection(
+        lat=lat,
+        lon=lon,
+        radius_m=radius_m,
+        business_type=business_type,
+        collection=collection,
+        data_timestamp=data_timestamp,
+        settings=settings,
     )
