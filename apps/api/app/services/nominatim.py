@@ -1,14 +1,22 @@
 """Nominatim geocoding service with rate limiting and caching."""
 
 import asyncio
+import logging
 import time
 import httpx
+from psycopg_pool import AsyncConnectionPool
 
 from app.core.config import get_settings
 from app.core.exceptions import UpstreamServiceError
+from app.repositories.cache import (
+    get_location_search_cache,
+    normalize_location_query,
+    upsert_location_search_cache,
+)
 from app.schemas.discovery import LocationCandidate, LocationSearchResponse
 from app.services.cache import TTLCache
 
+logger = logging.getLogger(__name__)
 _nominatim_cache = TTLCache(max_entries=256)
 _nominatim_lock = asyncio.Lock()
 _last_nominatim_request_ts: float = 0.0
@@ -28,10 +36,28 @@ def _parse_boundingbox(raw_box: object) -> list[float] | None:
         return None
 
 
-async def search_locations(query: str, limit: int = 5) -> LocationSearchResponse:
+async def _read_db_cache(
+    db_pool: AsyncConnectionPool | None, db_cache_key: str
+) -> list[LocationCandidate] | None:
+    if db_pool is None:
+        return None
+    try:
+        return await get_location_search_cache(db_pool, db_cache_key)
+    except Exception as exc:
+        logger.warning("Location cache read failed: %s", type(exc).__name__)
+        return None
+
+
+async def search_locations(
+    query: str,
+    limit: int = 5,
+    db_pool: AsyncConnectionPool | None = None,
+) -> LocationSearchResponse:
     """Search for Indian/global locations via Nominatim after explicit submission."""
     normalized_query = " ".join(query.strip().split())
     cache_key = f"nominatim:{normalized_query.lower()}:{limit}"
+    db_cache_key = normalize_location_query(normalized_query, limit)
+    settings = get_settings()
 
     cached_results = _nominatim_cache.get(cache_key)
     if cached_results is not None:
@@ -41,15 +67,33 @@ async def search_locations(query: str, limit: int = 5) -> LocationSearchResponse
             cached=True,
         )
 
-    settings = get_settings()
+    db_cached = await _read_db_cache(db_pool, db_cache_key)
+    if db_cached is not None:
+        _nominatim_cache.set(cache_key, db_cached, settings.nominatim_cache_ttl_seconds)
+        return LocationSearchResponse(
+            query=normalized_query,
+            results=db_cached,
+            cached=True,
+        )
 
     async with _nominatim_lock:
-        # Re-check cache in case a concurrent request populated it while waiting.
+        # Re-check in-memory and DB caches in case a concurrent request populated them.
         cached_after_wait = _nominatim_cache.get(cache_key)
         if cached_after_wait is not None:
             return LocationSearchResponse(
                 query=normalized_query,
                 results=cached_after_wait,
+                cached=True,
+            )
+
+        db_cached_after_wait = await _read_db_cache(db_pool, db_cache_key)
+        if db_cached_after_wait is not None:
+            _nominatim_cache.set(
+                cache_key, db_cached_after_wait, settings.nominatim_cache_ttl_seconds
+            )
+            return LocationSearchResponse(
+                query=normalized_query,
+                results=db_cached_after_wait,
                 cached=True,
             )
 
@@ -141,6 +185,17 @@ async def search_locations(query: str, limit: int = 5) -> LocationSearchResponse
         )
 
     _nominatim_cache.set(cache_key, candidates, settings.nominatim_cache_ttl_seconds)
+
+    if db_pool is not None:
+        try:
+            await upsert_location_search_cache(
+                db_pool,
+                db_cache_key,
+                candidates,
+                settings.nominatim_cache_ttl_seconds,
+            )
+        except Exception as exc:
+            logger.warning("Location cache write failed: %s", type(exc).__name__)
 
     return LocationSearchResponse(
         query=normalized_query,

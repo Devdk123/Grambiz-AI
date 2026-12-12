@@ -1,5 +1,7 @@
 """Market intelligence orchestration service reusing Overpass cache."""
 
+from psycopg_pool import AsyncConnectionPool
+
 from app.core.config import get_settings
 from app.schemas.discovery import PlaceCategory
 from app.schemas.market import (
@@ -78,6 +80,7 @@ async def analyze_market(
     lon: float,
     radius_m: int,
     business_type: BusinessType,
+    db_pool: AsyncConnectionPool | None = None,
 ) -> MarketAnalysisResponse:
     """Compute explainable market intelligence from cached or fresh Overpass POIs."""
     settings = get_settings()
@@ -86,6 +89,7 @@ async def analyze_market(
         lon=lon,
         radius_m=radius_m,
         category=PlaceCategory.ALL,
+        db_pool=db_pool,
     )
 
     features = collection.features

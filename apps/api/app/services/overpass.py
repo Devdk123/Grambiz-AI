@@ -2,10 +2,18 @@
 
 import asyncio
 from datetime import datetime, timezone
+import logging
 import httpx
+from psycopg_pool import AsyncConnectionPool
 
 from app.core.config import get_settings
 from app.core.exceptions import UpstreamServiceError
+from app.repositories.cache import (
+    build_overpass_cache_key,
+    get_overpass_cache,
+    upsert_overpass_cache,
+)
+from app.repositories.places import extract_eligible_place_records, upsert_places
 from app.schemas.discovery import (
     GeoJSONPoint,
     PlaceCategory,
@@ -16,6 +24,7 @@ from app.schemas.discovery import (
 )
 from app.services.cache import TTLCache
 
+logger = logging.getLogger(__name__)
 _overpass_cache = TTLCache(max_entries=256)
 _overpass_lock = asyncio.Lock()
 
@@ -156,16 +165,28 @@ def _normalize_elements(elements: list[object]) -> list[PlaceFeature]:
     return features
 
 
+async def _read_overpass_db_cache(
+    db_pool: AsyncConnectionPool | None, cache_key: str
+) -> tuple[list[PlaceFeature], str] | None:
+    if db_pool is None:
+        return None
+    try:
+        return await get_overpass_cache(db_pool, cache_key)
+    except Exception as exc:
+        logger.warning("Overpass cache read failed: %s", type(exc).__name__)
+        return None
+
+
 async def find_nearby_places_with_timestamp(
     lat: float,
     lon: float,
     radius_m: int,
     category: PlaceCategory,
+    db_pool: AsyncConnectionPool | None = None,
 ) -> tuple[PlaceFeatureCollection, str]:
     """Query Overpass API sequentially with >= 6h caching and return (collection, timestamp)."""
-    rounded_lat = round(lat, 5)
-    rounded_lon = round(lon, 5)
-    cache_key = f"overpass:{rounded_lat}:{rounded_lon}:{radius_m}:{category.value}"
+    cache_key = build_overpass_cache_key(lat, lon, radius_m, category)
+    settings = get_settings()
 
     cached_entry = _overpass_cache.get(cache_key)
     if cached_entry is not None:
@@ -185,7 +206,29 @@ async def find_nearby_places_with_timestamp(
             cached_ts,
         )
 
-    settings = get_settings()
+    db_cached = await _read_overpass_db_cache(db_pool, cache_key)
+    if db_cached is not None:
+        cached_features, cached_ts = db_cached
+        _overpass_cache.set(
+            cache_key,
+            (cached_features, cached_ts),
+            settings.overpass_cache_ttl_seconds,
+        )
+        return (
+            PlaceFeatureCollection(
+                features=cached_features,
+                metadata=PlaceCollectionMetadata(
+                    lat=lat,
+                    lon=lon,
+                    radius_m=radius_m,
+                    category=category,
+                    count=len(cached_features),
+                    cached=True,
+                ),
+            ),
+            cached_ts,
+        )
+
     overpass_ql = _build_overpass_query(lat, lon, radius_m, category)
     headers = {
         "User-Agent": settings.osm_user_agent,
@@ -197,6 +240,29 @@ async def find_nearby_places_with_timestamp(
         cached_after_wait = _overpass_cache.get(cache_key)
         if cached_after_wait is not None:
             cached_features, cached_ts = cached_after_wait
+            return (
+                PlaceFeatureCollection(
+                    features=cached_features,
+                    metadata=PlaceCollectionMetadata(
+                        lat=lat,
+                        lon=lon,
+                        radius_m=radius_m,
+                        category=category,
+                        count=len(cached_features),
+                        cached=True,
+                    ),
+                ),
+                cached_ts,
+            )
+
+        db_cached_after_wait = await _read_overpass_db_cache(db_pool, cache_key)
+        if db_cached_after_wait is not None:
+            cached_features, cached_ts = db_cached_after_wait
+            _overpass_cache.set(
+                cache_key,
+                (cached_features, cached_ts),
+                settings.overpass_cache_ttl_seconds,
+            )
             return (
                 PlaceFeatureCollection(
                     features=cached_features,
@@ -258,12 +324,44 @@ async def find_nearby_places_with_timestamp(
         )
 
     features = _normalize_elements(elements)
-    fetched_ts = datetime.now(timezone.utc).isoformat()
+    fetched_dt = datetime.now(timezone.utc)
+    fetched_ts = fetched_dt.isoformat()
     _overpass_cache.set(
         cache_key,
         (features, fetched_ts),
         settings.overpass_cache_ttl_seconds,
     )
+
+    if db_pool is not None:
+        records, skipped_unnamed, skipped_invalid = extract_eligible_place_records(
+            elements=elements,
+            category_classifier=_classify_place,
+            coord_extractor=_extract_coordinates,
+            fetched_at=fetched_dt,
+        )
+        if skipped_unnamed or skipped_invalid:
+            logger.info(
+                "OSM POI persistence filter: eligible=%d, skipped_unnamed=%d, skipped_invalid=%d",
+                len(records),
+                skipped_unnamed,
+                skipped_invalid,
+            )
+        try:
+            if records:
+                await upsert_places(db_pool, records)
+            await upsert_overpass_cache(
+                pool=db_pool,
+                cache_key=cache_key,
+                center_lat=lat,
+                center_lon=lon,
+                radius_m=radius_m,
+                category=category,
+                features=features,
+                fetched_at=fetched_dt,
+                ttl_seconds=settings.overpass_cache_ttl_seconds,
+            )
+        except Exception as exc:
+            logger.warning("Overpass/places persistence failed: %s", type(exc).__name__)
 
     return (
         PlaceFeatureCollection(
@@ -286,6 +384,7 @@ async def find_nearby_places(
     lon: float,
     radius_m: int,
     category: PlaceCategory,
+    db_pool: AsyncConnectionPool | None = None,
 ) -> PlaceFeatureCollection:
     """Query Overpass API sequentially with >= 6h caching and normalize to GeoJSON."""
     collection, _ = await find_nearby_places_with_timestamp(
@@ -293,5 +392,6 @@ async def find_nearby_places(
         lon=lon,
         radius_m=radius_m,
         category=category,
+        db_pool=db_pool,
     )
     return collection
