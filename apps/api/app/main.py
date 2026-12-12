@@ -1,6 +1,9 @@
 """FastAPI entrypoint for the GramBiz AI backend."""
 
+import asyncio
+from contextlib import asynccontextmanager
 from datetime import datetime, timezone
+import sys
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -8,9 +11,24 @@ from pydantic import BaseModel
 
 from app.api.v1.router import api_v1_router
 from app.core.config import get_settings
+from app.core.database import check_db_readiness, close_db_pool, init_db_pool
 from app.core.exceptions import UpstreamServiceError
 
+if sys.platform == "win32":
+    asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
+
 settings = get_settings()
+
+
+@asynccontextmanager
+async def lifespan(app_instance: FastAPI):
+    """Manage startup and shutdown of the database connection pool."""
+    await init_db_pool(app_instance)
+    try:
+        yield
+    finally:
+        await close_db_pool(app_instance)
+
 
 app = FastAPI(
     title=settings.app_name,
@@ -20,6 +38,7 @@ app = FastAPI(
     ),
     docs_url="/docs",
     redoc_url="/redoc",
+    lifespan=lifespan,
 )
 
 app.add_middleware(
@@ -74,6 +93,15 @@ def read_root() -> RootResponse:
     )
 
 
+class ReadinessResponse(BaseModel):
+    """Database readiness response schema."""
+
+    status: str
+    database: str
+    detail: str
+    timestamp: str
+
+
 @app.get("/health", response_model=HealthResponse, tags=["Health"])
 def health_check() -> HealthResponse:
     """Return service liveness and environment metadata."""
@@ -83,4 +111,25 @@ def health_check() -> HealthResponse:
         version=settings.app_version,
         environment=settings.environment,
         timestamp=datetime.now(timezone.utc).isoformat(),
+    )
+
+
+@app.get(
+    "/health/ready",
+    response_model=ReadinessResponse,
+    tags=["Health"],
+    responses={503: {"model": ReadinessResponse}},
+)
+async def readiness_check(request: Request) -> JSONResponse:
+    """Verify PostgreSQL readiness via SELECT 1 without exposing credentials."""
+    is_ready, detail = await check_db_readiness(request.app)
+    payload = ReadinessResponse(
+        status="ready" if is_ready else "unavailable",
+        database="connected" if is_ready else "unavailable",
+        detail=detail,
+        timestamp=datetime.now(timezone.utc).isoformat(),
+    )
+    return JSONResponse(
+        status_code=200 if is_ready else 503,
+        content=payload.model_dump(),
     )

@@ -2,7 +2,29 @@
 
 import os
 from functools import lru_cache
+from pathlib import Path
 from pydantic import BaseModel, Field
+
+API_BASE_DIR = Path(__file__).resolve().parents[2]
+
+
+def _load_local_env() -> None:
+    """Load key=value pairs from apps/api/.env into os.environ if not already set."""
+    env_path = API_BASE_DIR / ".env"
+    if not env_path.is_file():
+        return
+    for raw_line in env_path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key = key.strip()
+        value = value.strip().strip('"').strip("'")
+        if key and key not in os.environ:
+            os.environ[key] = value
+
+
+_load_local_env()
 
 
 def _parse_origins(raw: str) -> list[str]:
@@ -45,6 +67,16 @@ class Settings(BaseModel):
     cluster_min_samples: int = Field(
         default_factory=lambda: int(os.getenv("CLUSTER_MIN_SAMPLES", "3"))
     )
+    database_url: str | None = Field(
+        default_factory=lambda: os.getenv("DATABASE_URL") or None
+    )
+    database_ssl_root_cert: str | None = Field(
+        default_factory=lambda: os.getenv("DATABASE_SSL_ROOT_CERT") or None
+    )
+    db_pool_min_size: int = Field(default=1)
+    db_pool_max_size: int = Field(default=3)
+    db_connect_timeout_seconds: float = Field(default=15.0)
+    db_command_timeout_seconds: float = Field(default=15.0)
 
 
 @lru_cache
