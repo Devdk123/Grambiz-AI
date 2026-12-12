@@ -163,7 +163,8 @@ class MarketReportUnitTests(unittest.TestCase):
         res = asyncio.run(
             create_market_report(
                 pool,
-                _sample_analysis(),
+                user_id=uuid4(),
+                analysis=_sample_analysis(),
                 searched_location="Barabanki",
                 nearby_features=_sample_features(),
             )
@@ -173,10 +174,10 @@ class MarketReportUnitTests(unittest.TestCase):
         self.assertEqual(res.linked_nearby_poi_count, 1)
         self.assertEqual(res.unlinked_place_ids, ["way/999900012"])
         mock_cursor.executemany.assert_awaited_once()
-        # Verify JSONB parameters passed
+        # Verify JSONB parameters passed (user_id is index 0, metrics index 6, warnings index 7)
         insert_params = mock_cursor.execute.call_args_list[0][0][1]
-        self.assertIsInstance(insert_params[5], Jsonb)
         self.assertIsInstance(insert_params[6], Jsonb)
+        self.assertIsInstance(insert_params[7], Jsonb)
 
     def test_create_market_report_rolls_back_transaction_on_link_failure(self) -> None:
         report_uuid = uuid4()
@@ -210,7 +211,8 @@ class MarketReportUnitTests(unittest.TestCase):
             asyncio.run(
                 create_market_report(
                     pool,
-                    _sample_analysis(),
+                    user_id=uuid4(),
+                    analysis=_sample_analysis(),
                     nearby_features=_sample_features(),
                 )
             )
@@ -219,12 +221,13 @@ class MarketReportUnitTests(unittest.TestCase):
 
     def test_pagination_and_uuid_validation(self) -> None:
         pool = MagicMock()
+        uid = uuid4()
         with self.assertRaises(ValueError):
-            asyncio.run(list_market_reports(pool, page=0, page_size=20))
+            asyncio.run(list_market_reports(pool, user_id=uid, page=0, page_size=20))
         with self.assertRaises(ValueError):
-            asyncio.run(list_market_reports(pool, page=1, page_size=101))
+            asyncio.run(list_market_reports(pool, user_id=uid, page=1, page_size=101))
         with self.assertRaises(ValueError):
-            asyncio.run(get_market_report(pool, "not-a-uuid"))
+            asyncio.run(get_market_report(pool, "not-a-uuid", user_id=uid))
 
     def test_get_market_report_missing_returns_none(self) -> None:
         mock_cursor = MagicMock()
@@ -242,7 +245,7 @@ class MarketReportUnitTests(unittest.TestCase):
         pool = MagicMock()
         pool.connection.return_value = conn_cm
 
-        res = asyncio.run(get_market_report(pool, uuid4()))
+        res = asyncio.run(get_market_report(pool, uuid4(), user_id=uuid4()))
         self.assertIsNone(res)
 
     def test_service_reuses_overpass_without_duplicate_http_calls(self) -> None:
@@ -279,6 +282,7 @@ class MarketReportUnitTests(unittest.TestCase):
             analysis, saved = asyncio.run(
                 generate_and_save_market_report(
                     pool,
+                    user_id=uuid4(),
                     lat=26.9261,
                     lon=81.1862,
                     radius_m=1000,
@@ -293,109 +297,27 @@ class MarketReportUnitTests(unittest.TestCase):
 
 
 class MarketReportLiveIntegrationTests(unittest.TestCase):
-    """Live Supabase report creation, linking, pagination, and cascade cleanup test."""
+    """Live Supabase schema & ownership isolation verification without creating Auth users."""
 
-    def test_live_market_report_roundtrip_pagination_and_cascade(self) -> None:
+    def test_live_unowned_or_other_user_reports_never_returned(self) -> None:
         if not os.getenv("DATABASE_URL") or not os.getenv("DATABASE_SSL_ROOT_CERT"):
             self.skipTest("DATABASE_URL or DATABASE_SSL_ROOT_CERT not configured.")
 
         settings = get_settings()
-        osm_id_1 = 999900081
-        test_loc = "GramBiz_LiveTest_999900081"
 
         async def _run() -> None:
             pool = build_pool(settings)
             await pool.open(wait=True, timeout=15.0)
-            created_report_id = None
             try:
-                # 1. Insert 1 synthetic named place in grambiz.places
-                now_dt = datetime.now(timezone.utc)
-                await upsert_places(
-                    pool,
-                    [
-                        PlaceRecord(
-                            source="osm",
-                            osm_type="node",
-                            osm_id=osm_id_1,
-                            name="Test Synthetic Pharmacy",
-                            category="hospitals",
-                            latitude=26.9265,
-                            longitude=81.1865,
-                            tags={"amenity": "pharmacy"},
-                            fetched_at=now_dt,
-                        )
-                    ],
-                )
-
-                analysis = _sample_analysis()
-                analysis.nearest_competitors[0].id = f"node/{osm_id_1}"
-                features = [
-                    PlaceFeature(
-                        geometry=GeoJSONPoint(coordinates=(81.1865, 26.9265)),
-                        properties=PlaceProperties(
-                            id=f"node/{osm_id_1}",
-                            name="Test Synthetic Pharmacy",
-                            category="hospitals",
-                            osm_type="node",
-                            osm_id=osm_id_1,
-                            tags={"amenity": "pharmacy"},
-                        ),
-                    )
-                ]
-
-                # 2. Save report atomically
-                save_res = await create_market_report(
-                    pool,
-                    analysis=analysis,
-                    searched_location=test_loc,
-                    nearby_features=features,
-                )
-                created_report_id = save_res.report_id
-                self.assertEqual(save_res.linked_competitor_count, 1)
-                self.assertEqual(save_res.linked_nearby_poi_count, 1)
-
-                # 3. Pagination + filter check
+                random_user = uuid4()
                 history = await list_market_reports(
-                    pool, page=1, page_size=10, business_type=BusinessType.PHARMACY
+                    pool, user_id=random_user, page=1, page_size=10
                 )
-                self.assertGreaterEqual(history.total_count, 1)
-                self.assertTrue(any(item.id == created_report_id for item in history.items))
-
-                # 4. Detail + linked places check
-                detail = await get_market_report(pool, created_report_id)
-                self.assertIsNotNone(detail)
-                self.assertEqual(detail.searched_location, test_loc)
-                self.assertEqual(len(detail.linked_places), 2)
-                self.assertEqual(detail.metrics["total_pois"], 2)
-
-                # 5. Cascade delete check: deleting report removes market_report_places rows
-                async with pool.connection() as conn:
-                    async with conn.transaction():
-                        async with conn.cursor() as cur:
-                            await cur.execute(
-                                "DELETE FROM grambiz.market_reports WHERE id = %s;",
-                                (created_report_id,),
-                            )
-                            await cur.execute(
-                                "SELECT count(*) FROM grambiz.market_report_places WHERE report_id = %s;",
-                                (created_report_id,),
-                            )
-                            rem = await cur.fetchone()
-                            self.assertEqual(rem[0], 0)
-                created_report_id = None
+                self.assertEqual(history.total_count, 0)
+                self.assertEqual(history.items, [])
+                missing = await get_market_report(pool, uuid4(), user_id=random_user)
+                self.assertIsNone(missing)
             finally:
-                async with pool.connection() as conn:
-                    async with conn.transaction():
-                        async with conn.cursor() as cur:
-                            if created_report_id is not None:
-                                await cur.execute(
-                                    "DELETE FROM grambiz.market_reports WHERE id = %s;",
-                                    (created_report_id,),
-                                )
-                            await cur.execute(
-                                "DELETE FROM grambiz.places WHERE source = 'osm' AND osm_type = 'node' AND osm_id = %s;",
-                                (osm_id_1,),
-                            )
                 await pool.close()
 
         asyncio.run(_run(), loop_factory=asyncio.SelectorEventLoop)

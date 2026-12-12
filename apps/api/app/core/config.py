@@ -77,6 +77,10 @@ class Settings(BaseModel):
     db_pool_max_size: int = Field(default=3)
     db_connect_timeout_seconds: float = Field(default=15.0)
     db_command_timeout_seconds: float = Field(default=15.0)
+    supabase_url: str | None = Field(
+        default_factory=lambda: (os.getenv("SUPABASE_URL") or "").strip().rstrip("/") or None
+    )
+    supabase_jwks_cache_ttl_seconds: int = Field(default=300)
 
 
 @lru_cache

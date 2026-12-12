@@ -1,4 +1,5 @@
 import { ApiStatusBadge } from "@/components/api-status-badge";
+import { AuthStatusNav } from "@/components/auth/auth-status-nav";
 import { DiscoveryWorkspace } from "@/components/discovery/discovery-workspace";
 import { FeasibilityCalculator } from "@/components/feasibility/feasibility-calculator";
 
@@ -95,6 +96,7 @@ export default function Home() {
             >
               API Docs
             </a>
+            <AuthStatusNav />
           </div>
         </div>
       </header>

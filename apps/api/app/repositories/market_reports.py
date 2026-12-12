@@ -23,6 +23,7 @@ MAX_PAGE_SIZE = 100
 
 INSERT_MARKET_REPORT_SQL = """
 INSERT INTO grambiz.market_reports (
+    user_id,
     searched_location,
     latitude,
     longitude,
@@ -32,7 +33,7 @@ INSERT INTO grambiz.market_reports (
     coverage_warnings,
     source_timestamp
 )
-VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
 RETURNING id, created_at;
 """
 
@@ -108,11 +109,14 @@ def _parse_source_timestamp(raw_ts: str) -> datetime:
 
 async def create_market_report(
     pool: AsyncConnectionPool,
+    user_id: UUID,
     analysis: MarketAnalysisResponse,
     searched_location: str | None = None,
     nearby_features: list[PlaceFeature] | None = None,
 ) -> MarketReportSaveResult:
-    """Persist a market report and link existing grambiz.places in one atomic transaction."""
+    """Persist a user-owned market report and link grambiz.places in one atomic transaction."""
+    if not isinstance(user_id, UUID):
+        raise ValueError("Authenticated user_id UUID is required.")
     metrics_snapshot = build_metrics_snapshot(analysis)
     source_ts = _parse_source_timestamp(analysis.data_timestamp)
     cleaned_location = (
@@ -144,6 +148,7 @@ async def create_market_report(
                 await cur.execute(
                     INSERT_MARKET_REPORT_SQL,
                     (
+                        user_id,
                         cleaned_location,
                         analysis.lat,
                         analysis.lon,
@@ -212,21 +217,26 @@ async def create_market_report(
 
 async def list_market_reports(
     pool: AsyncConnectionPool,
+    user_id: UUID,
     page: int = 1,
     page_size: int = 20,
     business_type: BusinessType | None = None,
 ) -> PaginatedMarketReports:
-    """Return deterministically ordered, paginated market report summaries."""
+    """Return deterministically ordered, paginated market report summaries for a user."""
+    if not isinstance(user_id, UUID):
+        raise ValueError("Authenticated user_id UUID is required.")
     if page < 1:
         raise ValueError("page must be >= 1.")
     if page_size < 1 or page_size > MAX_PAGE_SIZE:
         raise ValueError(f"page_size must be between 1 and {MAX_PAGE_SIZE}.")
 
     offset = (page - 1) * page_size
-    where_clause = "WHERE business_type = %s" if business_type is not None else ""
-    filter_params: tuple[Any, ...] = (
-        (business_type.value,) if business_type is not None else ()
-    )
+    if business_type is not None:
+        where_clause = "WHERE user_id = %s AND business_type = %s"
+        filter_params: tuple[Any, ...] = (user_id, business_type.value)
+    else:
+        where_clause = "WHERE user_id = %s"
+        filter_params = (user_id,)
 
     count_sql = f"SELECT count(*) FROM grambiz.market_reports {where_clause};"
     list_sql = f"""
@@ -295,8 +305,11 @@ async def list_market_reports(
 async def get_market_report(
     pool: AsyncConnectionPool,
     report_id: str | UUID,
+    user_id: UUID,
 ) -> MarketReportDetail | None:
-    """Fetch a single saved market report and its linked grambiz.places records."""
+    """Fetch a single saved market report and linked places owned by user_id."""
+    if not isinstance(user_id, UUID):
+        raise ValueError("Authenticated user_id UUID is required.")
     parsed_uuid = report_id if isinstance(report_id, UUID) else UUID(str(report_id))
 
     report_sql = """
@@ -312,7 +325,7 @@ async def get_market_report(
         source_timestamp,
         created_at
     FROM grambiz.market_reports
-    WHERE id = %s
+    WHERE id = %s AND user_id = %s
     LIMIT 1;
     """
 
@@ -328,19 +341,20 @@ async def get_market_report(
         p.longitude,
         mrp.relationship_type
     FROM grambiz.market_report_places mrp
+    JOIN grambiz.market_reports mr ON mr.id = mrp.report_id
     JOIN grambiz.places p ON p.id = mrp.place_id
-    WHERE mrp.report_id = %s
+    WHERE mrp.report_id = %s AND mr.user_id = %s
     ORDER BY mrp.relationship_type ASC, p.name ASC, p.id ASC;
     """
 
     async with pool.connection() as conn:
         async with conn.cursor() as cur:
-            await cur.execute(report_sql, (parsed_uuid,))
+            await cur.execute(report_sql, (parsed_uuid, user_id))
             row = await cur.fetchone()
             if row is None:
                 return None
 
-            await cur.execute(links_sql, (parsed_uuid,))
+            await cur.execute(links_sql, (parsed_uuid, user_id))
             link_rows = await cur.fetchall()
 
     linked_places = [

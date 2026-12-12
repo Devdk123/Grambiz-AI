@@ -5,7 +5,17 @@ from typing import Any
 from uuid import UUID
 from pydantic import BaseModel, Field
 
-from app.schemas.market import BusinessType
+from app.schemas.market import BusinessType, MarketAnalysisResponse
+
+
+class CreateMarketReportRequest(BaseModel):
+    """Server-evaluated input parameters for creating a saved market report."""
+
+    lat: float = Field(..., ge=-90.0, le=90.0)
+    lon: float = Field(..., ge=-180.0, le=180.0)
+    radius_m: int = Field(default=1000, ge=100, le=2000)
+    business_type: BusinessType
+    searched_location: str | None = Field(default=None, max_length=250)
 
 
 class MarketReportSaveResult(BaseModel):
@@ -72,3 +82,12 @@ class MarketReportDetail(BaseModel):
     source_timestamp: datetime
     created_at: datetime
     linked_places: list[LinkedReportPlace] = Field(default_factory=list)
+
+
+class MarketReportCreateResponse(BaseModel):
+    """Response payload returned after creating a user-owned market report."""
+
+    report_id: UUID
+    created_at: datetime
+    analysis: MarketAnalysisResponse
+    save_summary: MarketReportSaveResult
