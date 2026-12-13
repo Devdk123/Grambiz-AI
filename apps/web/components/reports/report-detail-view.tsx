@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
+import { AlertTriangleIcon } from "@/components/ui/icons";
+import { Badge, Skeleton } from "@/components/ui/primitives";
 import { BUSINESS_TYPE_OPTIONS, type BusinessType } from "@/lib/market-types";
 import { ReportsApiError, fetchSavedReportDetail } from "@/lib/reports-api";
 import type { MarketReportDetail } from "@/lib/reports-types";
@@ -83,9 +85,18 @@ export function ReportDetailView({ reportId }: { reportId: string }) {
 
   if (loading) {
     return (
-      <div className="space-y-4">
-        <div className="h-32 animate-pulse rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900" />
-        <div className="h-64 animate-pulse rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900" />
+      <div className="space-y-4" aria-label="Loading saved report">
+        <div className="rounded-2xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
+          <Skeleton className="h-4 w-36" />
+          <Skeleton className="mt-4 h-7 w-72 max-w-full" />
+          <Skeleton className="mt-2 h-3.5 w-96 max-w-full" />
+        </div>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {[1, 2, 3, 4].map((i) => (
+            <Skeleton key={i} className="h-24 w-full rounded-xl" />
+          ))}
+        </div>
+        <Skeleton className="h-64 w-full rounded-2xl" />
       </div>
     );
   }
@@ -146,6 +157,14 @@ export function ReportDetailView({ reportId }: { reportId: string }) {
     BUSINESS_LABEL_MAP[report.business_type] ??
     report.business_type;
 
+  const barColors = [
+    "bg-emerald-600",
+    "bg-teal-600",
+    "bg-sky-600",
+    "bg-indigo-500",
+    "bg-amber-500",
+  ];
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -178,11 +197,12 @@ export function ReportDetailView({ reportId }: { reportId: string }) {
 
       {/* Coverage Warnings */}
       {report.coverage_warnings.length > 0 && (
-        <div className="rounded-xl border border-amber-200 bg-amber-50/80 p-4 text-xs text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200">
-          <p className="font-semibold">
+        <div className="rounded-xl border border-amber-200/90 bg-amber-50/80 p-4 text-xs text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200">
+          <p className="flex items-center gap-1.5 font-semibold">
+            <AlertTriangleIcon className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
             Data Coverage &amp; Interpretation Notice
           </p>
-          <ul className="mt-1.5 list-disc space-y-1 pl-4">
+          <ul className="mt-1.5 list-disc space-y-1 pl-5">
             {report.coverage_warnings.map((warning) => (
               <li key={warning}>{warning}</li>
             ))}
@@ -192,52 +212,54 @@ export function ReportDetailView({ reportId }: { reportId: string }) {
 
       {/* KPI Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+        <div className="rounded-xl border border-slate-200/90 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
             Total Mapped POIs
           </p>
-          <p className="mt-1 text-2xl font-bold">{metrics.total_pois ?? "—"}</p>
-          <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+          <p className="mt-1.5 text-2xl font-bold tabular-nums">
+            {metrics.total_pois ?? "—"}
+          </p>
+          <p className="mt-1 text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
             {metrics.poi_density_per_sq_km !== undefined
               ? `${metrics.poi_density_per_sq_km} POIs / km²`
               : "—"}
           </p>
         </div>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+        <div className="rounded-xl border border-slate-200/90 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
             Matching Competitors
           </p>
-          <p className="mt-1 text-2xl font-bold">
+          <p className="mt-1.5 text-2xl font-bold tabular-nums text-emerald-700 dark:text-emerald-400">
             {metrics.matching_competitor_count ?? "—"}
           </p>
-          <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+          <p className="mt-1 text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
             {metrics.competitor_density_per_sq_km !== undefined
               ? `${metrics.competitor_density_per_sq_km} / km²`
               : "—"}
           </p>
         </div>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+        <div className="rounded-xl border border-slate-200/90 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
             Nearest Competitor
           </p>
-          <p className="mt-1 text-2xl font-bold">
+          <p className="mt-1.5 text-2xl font-bold tabular-nums">
             {formatDistance(distanceStats?.min_m)}
           </p>
-          <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+          <p className="mt-1 text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
             Median: {formatDistance(distanceStats?.median_m)}
           </p>
         </div>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+        <div className="rounded-xl border border-slate-200/90 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
             DBSCAN Clusters
           </p>
-          <p className="mt-1 text-2xl font-bold">
+          <p className="mt-1.5 text-2xl font-bold tabular-nums text-teal-700 dark:text-teal-400">
             {clustering?.cluster_count ?? "—"}
           </p>
-          <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+          <p className="mt-1 text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
             {clustering
               ? `${clustering.clustered_poi_count} clustered · ${clustering.noise_poi_count} isolated`
               : "—"}
@@ -255,19 +277,19 @@ export function ReportDetailView({ reportId }: { reportId: string }) {
             </p>
           ) : (
             <div className="mt-3 space-y-2.5">
-              {categoryDist.map((item) => (
+              {categoryDist.map((item, idx) => (
                 <div key={item.category} className="space-y-1">
                   <div className="flex items-center justify-between text-xs">
                     <span className="font-medium capitalize">
                       {item.category}
                     </span>
-                    <span className="text-slate-500 dark:text-slate-400">
+                    <span className="tabular-nums text-slate-500 dark:text-slate-400">
                       {item.count} ({item.share_pct}%)
                     </span>
                   </div>
                   <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
                     <div
-                      className="h-full rounded-full bg-emerald-600"
+                      className={`h-full rounded-full ${barColors[idx % barColors.length]}`}
                       style={{
                         width: `${Math.max(4, (item.count / maxCategoryCount) * 100)}%`,
                       }}
@@ -388,9 +410,7 @@ export function ReportDetailView({ reportId }: { reportId: string }) {
                   <p className="font-medium text-slate-900 dark:text-slate-100">
                     {place.name}
                   </p>
-                  <span className="shrink-0 rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-slate-700 dark:bg-slate-800 dark:text-slate-300">
-                    {place.relationship_type}
-                  </span>
+                  <Badge tone="neutral">{place.relationship_type}</Badge>
                 </div>
                 <p className="mt-1 text-slate-500 dark:text-slate-400">
                   {place.category} · {place.osm_type}/{place.osm_id}

@@ -30,6 +30,8 @@ const RADIUS_OPTIONS: { value: 1000 | 2000; label: string }[] = [
   { value: 2000, label: "2 km" },
 ];
 
+const QUICK_TOWNS = ["Barabanki", "Nashik", "Madurai"];
+
 export function DiscoveryWorkspace() {
   const [query, setQuery] = useState("");
   const [businessType, setBusinessType] =
@@ -115,9 +117,8 @@ export function DiscoveryWorkspace() {
     }
   }
 
-  async function handleSearchSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const trimmed = query.trim();
+  async function executeLocationSearch(searchText: string) {
+    const trimmed = searchText.trim();
     if (trimmed.length < 2) {
       setErrorMessage("Please enter at least 2 characters for a town or area.");
       return;
@@ -155,6 +156,28 @@ export function DiscoveryWorkspace() {
     } finally {
       setSearchingLocation(false);
     }
+  }
+
+  async function handleSearchSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    await executeLocationSearch(query);
+  }
+
+  function handleQuickTown(town: string) {
+    setQuery(town);
+    void executeLocationSearch(town);
+  }
+
+  function handleClearSearch() {
+    setQuery("");
+    setCandidates([]);
+    setSelectedLocation(null);
+    setPlaces([]);
+    setMarketAnalysis(null);
+    setSelectedPlaceId(null);
+    setErrorMessage(null);
+    setMarketError(null);
+    setHasSearched(false);
   }
 
   function handleSelectCandidate(candidate: LocationCandidate) {
@@ -231,15 +254,27 @@ export function DiscoveryWorkspace() {
             <label htmlFor="location-search-input" className="sr-only">
               Search town, village, or district
             </label>
-            <input
-              id="location-search-input"
-              type="text"
-              autoComplete="off"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Enter town, block, or district (e.g. Barabanki, Nashik, Madurai)"
-              className="flex-1 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
-            />
+            <div className="relative flex-1">
+              <input
+                id="location-search-input"
+                type="text"
+                autoComplete="off"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Enter town, block, or district (e.g. Barabanki, Nashik, Madurai)"
+                className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-3.5 pr-16 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+              />
+              {query && (
+                <button
+                  type="button"
+                  onClick={handleClearSearch}
+                  disabled={isBusy}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md px-2 py-0.5 text-xs font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800"
+                >
+                  Clear
+                </button>
+              )}
+            </div>
             <label htmlFor="business-type-select" className="sr-only">
               Business type to evaluate
             </label>
@@ -250,7 +285,7 @@ export function DiscoveryWorkspace() {
                 handleBusinessTypeChange(e.target.value as BusinessType)
               }
               disabled={isBusy}
-              className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+              className="rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
             >
               {BUSINESS_TYPE_OPTIONS.map((option) => (
                 <option key={option.value} value={option.value}>
@@ -261,11 +296,28 @@ export function DiscoveryWorkspace() {
             <button
               type="submit"
               disabled={isBusy}
-              className="inline-flex items-center justify-center rounded-lg bg-emerald-600 px-5 py-2 text-sm font-medium text-white shadow-sm transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
+              className="inline-flex items-center justify-center rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
             >
               {searchingLocation ? "Searching..." : "Search"}
             </button>
           </form>
+
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span className="font-medium text-slate-500 dark:text-slate-400">
+              Quick search:
+            </span>
+            {QUICK_TOWNS.map((town) => (
+              <button
+                key={town}
+                type="button"
+                disabled={isBusy}
+                onClick={() => handleQuickTown(town)}
+                className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 font-medium text-slate-700 transition hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-800 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+              >
+                {town}
+              </button>
+            ))}
+          </div>
 
           <div className="flex flex-wrap items-center justify-between gap-3">
             {/* Category Filters */}
@@ -445,14 +497,16 @@ export function DiscoveryWorkspace() {
         </div>
       </section>
 
-      <MarketIntelligencePanel
-        analysis={marketAnalysis}
-        locationName={selectedLocation?.display_name}
-        loading={loadingMarket}
-        error={marketError}
-        hasSearched={hasSearched}
-        onSelectPlaceId={(id) => setSelectedPlaceId(id)}
-      />
+      <div id="market-intel" className="scroll-mt-20">
+        <MarketIntelligencePanel
+          analysis={marketAnalysis}
+          locationName={selectedLocation?.display_name}
+          loading={loadingMarket}
+          error={marketError}
+          hasSearched={hasSearched}
+          onSelectPlaceId={(id) => setSelectedPlaceId(id)}
+        />
+      </div>
     </div>
   );
 }

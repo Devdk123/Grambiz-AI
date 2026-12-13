@@ -222,10 +222,35 @@ export function DiscoveryMap({
   }, [places, selectedPlaceId]);
 
   return (
-    <div className="relative h-[420px] w-full overflow-hidden rounded-xl border border-slate-200 bg-slate-100 dark:border-slate-800 dark:bg-slate-900 lg:h-[540px]">
+    <div className="relative h-[420px] w-full overflow-hidden rounded-xl border border-slate-200 bg-slate-100 shadow-xs dark:border-slate-800 dark:bg-slate-900 lg:h-[540px]">
       <div ref={containerRef} className="h-full w-full" />
-      <div className="pointer-events-none absolute left-3 top-3 rounded-lg bg-white/90 px-2.5 py-1 text-[11px] font-medium text-slate-700 shadow-sm backdrop-blur dark:bg-slate-900/90 dark:text-slate-200">
+      <div className="pointer-events-none absolute left-3 top-3 rounded-lg border border-slate-200/80 bg-white/95 px-2.5 py-1 text-[11px] font-medium text-slate-700 shadow-xs backdrop-blur dark:border-slate-700 dark:bg-slate-900/95 dark:text-slate-200">
         OpenStreetMap community data · © OpenStreetMap contributors
+      </div>
+      <div
+        aria-label="Map marker legend"
+        className="pointer-events-none absolute bottom-3 left-3 flex flex-wrap items-center gap-2.5 rounded-lg border border-slate-200/80 bg-white/95 px-2.5 py-1.5 text-[11px] font-medium text-slate-700 shadow-xs backdrop-blur dark:border-slate-700 dark:bg-slate-900/95 dark:text-slate-200"
+      >
+        <span className="inline-flex items-center gap-1">
+          <span className="h-2.5 w-2.5 rounded-full bg-emerald-600" />
+          Shops
+        </span>
+        <span className="inline-flex items-center gap-1">
+          <span className="h-2.5 w-2.5 rounded-full bg-blue-600" />
+          Schools
+        </span>
+        <span className="inline-flex items-center gap-1">
+          <span className="h-2.5 w-2.5 rounded-full bg-red-600" />
+          Hospitals
+        </span>
+        <span className="inline-flex items-center gap-1">
+          <span className="h-2.5 w-2.5 rounded-full bg-amber-600" />
+          Banks
+        </span>
+        <span className="inline-flex items-center gap-1">
+          <span className="h-2.5 w-2.5 rounded-full bg-indigo-600" />
+          Cluster
+        </span>
       </div>
     </div>
   );

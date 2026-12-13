@@ -3,6 +3,13 @@
 import Link from "next/link";
 import { useState } from "react";
 
+import {
+  AlertTriangleIcon,
+  BookmarkIcon,
+  FileSpreadsheetIcon,
+  TrendingUpIcon,
+} from "@/components/ui/icons";
+import { Badge } from "@/components/ui/primitives";
 import { downloadMarketAnalysisCsv } from "@/lib/market-csv";
 import type { MarketAnalysisResponse } from "@/lib/market-types";
 import { ReportsApiError, createSavedReport } from "@/lib/reports-api";
@@ -131,16 +138,23 @@ export function MarketIntelligencePanel({
     return (
       <section
         aria-label="Market Intelligence"
-        className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900"
+        className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900"
       >
-        <h2 className="text-base font-semibold tracking-tight">
-          Market Intelligence Engine
-        </h2>
-        <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-          Select a business profile and search a location above to view
-          explainable POI density, competitor distances, supporting facilities,
-          and DBSCAN spatial clusters.
-        </p>
+        <div className="flex items-start gap-3">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+            <TrendingUpIcon className="h-5 w-5" />
+          </div>
+          <div>
+            <h2 className="text-base font-semibold tracking-tight text-slate-900 dark:text-slate-100">
+              Market Intelligence Engine
+            </h2>
+            <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+              Select a business profile and search a location above to view
+              explainable POI density, competitor distances, supporting
+              facilities, and DBSCAN spatial clusters.
+            </p>
+          </div>
+        </div>
       </section>
     );
   }
@@ -150,39 +164,56 @@ export function MarketIntelligencePanel({
     ...analysis.category_distribution.map((item) => item.count),
   );
 
+  const barColors = [
+    "bg-emerald-600",
+    "bg-teal-600",
+    "bg-sky-600",
+    "bg-indigo-500",
+    "bg-amber-500",
+  ];
+
   return (
     <section
       aria-labelledby="market-intel-heading"
-      className="space-y-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-6"
+      className="space-y-6 rounded-2xl border border-slate-200/90 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-6"
     >
       {/* Header */}
-      <div className="flex flex-col gap-2 border-b border-slate-200 pb-4 dark:border-slate-800 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h2
-            id="market-intel-heading"
-            className="text-lg font-semibold tracking-tight"
-          >
-            Market Intelligence: {analysis.business_label}
-          </h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            {analysis.data_source} · Area {analysis.area_sq_km} km² · Updated{" "}
-            {new Date(analysis.data_timestamp).toLocaleString()}
-            {analysis.cached ? " (cached)" : ""}
-          </p>
+      <div className="flex flex-col gap-3 border-b border-slate-200 pb-4 dark:border-slate-800 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-start gap-3">
+          <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+            <TrendingUpIcon className="h-4 w-4" />
+          </div>
+          <div>
+            <h2
+              id="market-intel-heading"
+              className="text-lg font-semibold tracking-tight text-slate-900 dark:text-slate-100"
+            >
+              Market Intelligence: {analysis.business_label}
+            </h2>
+            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+              {analysis.data_source} · Area{" "}
+              <span className="tabular-nums font-medium">
+                {analysis.area_sq_km} km²
+              </span>{" "}
+              · Updated {new Date(analysis.data_timestamp).toLocaleString()}
+              {analysis.cached ? " (cached)" : ""}
+            </p>
+          </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <span className="inline-flex items-center rounded-full bg-indigo-50 px-3 py-1 text-xs font-medium text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
+          <Badge tone="teal">
             {analysis.clustering.cluster_count} spatial cluster
             {analysis.clustering.cluster_count === 1 ? "" : "s"} (DBSCAN{" "}
             {analysis.clustering.eps_meters} m)
-          </span>
+          </Badge>
           <button
             type="button"
             onClick={handleSaveReport}
             disabled={!analysis || loading || saving}
             aria-label="Save market report"
-            className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white shadow-sm transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
           >
+            <BookmarkIcon className="h-3.5 w-3.5" />
             {saving ? "Saving..." : savedReportId ? "Saved" : "Save Report"}
           </button>
           <button
@@ -190,8 +221,9 @@ export function MarketIntelligencePanel({
             onClick={handleExportCsv}
             disabled={!analysis || loading}
             aria-label="Export market analysis as CSV"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
           >
+            <FileSpreadsheetIcon className="h-3.5 w-3.5" />
             Export CSV
           </button>
         </div>
@@ -239,9 +271,12 @@ export function MarketIntelligencePanel({
       )}
 
       {/* Coverage Warnings */}
-      <div className="rounded-xl border border-amber-200 bg-amber-50/80 p-3.5 text-xs text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200">
-        <p className="font-semibold">Data Coverage &amp; Interpretation Notice</p>
-        <ul className="mt-1.5 list-disc space-y-1 pl-4">
+      <div className="rounded-xl border border-amber-200/90 bg-amber-50/80 p-3.5 text-xs text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200">
+        <p className="flex items-center gap-1.5 font-semibold">
+          <AlertTriangleIcon className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+          Data Coverage &amp; Interpretation Notice
+        </p>
+        <ul className="mt-1.5 list-disc space-y-1 pl-5">
           {analysis.coverage_warnings.map((warning) => (
             <li key={warning}>{warning}</li>
           ))}
@@ -250,49 +285,51 @@ export function MarketIntelligencePanel({
 
       {/* KPI Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-950/60">
+        <div className="rounded-xl border border-slate-200/90 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-950/60">
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
             Total Mapped POIs
           </p>
-          <p className="mt-1 text-2xl font-bold">{analysis.total_pois}</p>
-          <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+          <p className="mt-1.5 text-2xl font-bold tracking-tight tabular-nums text-slate-900 dark:text-slate-100">
+            {analysis.total_pois}
+          </p>
+          <p className="mt-1 text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
             {analysis.poi_density_per_sq_km} POIs / km²
           </p>
         </div>
 
-        <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-950/60">
+        <div className="rounded-xl border border-slate-200/90 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-950/60">
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
             Matching Competitors
           </p>
-          <p className="mt-1 text-2xl font-bold">
+          <p className="mt-1.5 text-2xl font-bold tracking-tight tabular-nums text-emerald-700 dark:text-emerald-400">
             {analysis.matching_competitor_count}
           </p>
-          <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+          <p className="mt-1 text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
             {analysis.competitor_density_per_sq_km} / km²
           </p>
         </div>
 
-        <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-950/60">
+        <div className="rounded-xl border border-slate-200/90 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-950/60">
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
             Nearest Competitor
           </p>
-          <p className="mt-1 text-2xl font-bold">
+          <p className="mt-1.5 text-2xl font-bold tracking-tight tabular-nums text-slate-900 dark:text-slate-100">
             {formatDistance(analysis.competitor_distance_stats.min_m)}
           </p>
-          <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+          <p className="mt-1 text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
             Median:{" "}
             {formatDistance(analysis.competitor_distance_stats.median_m)}
           </p>
         </div>
 
-        <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-950/60">
+        <div className="rounded-xl border border-slate-200/90 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-950/60">
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
             DBSCAN Clusters
           </p>
-          <p className="mt-1 text-2xl font-bold">
+          <p className="mt-1.5 text-2xl font-bold tracking-tight tabular-nums text-teal-700 dark:text-teal-400">
             {analysis.clustering.cluster_count}
           </p>
-          <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+          <p className="mt-1 text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
             {analysis.clustering.clustered_poi_count} clustered ·{" "}
             {analysis.clustering.noise_poi_count} isolated
           </p>
@@ -301,27 +338,29 @@ export function MarketIntelligencePanel({
 
       {/* Category Distribution + Nearby Facilities */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        <div className="rounded-xl border border-slate-200 p-4 dark:border-slate-800 lg:col-span-7">
-          <h3 className="text-sm font-semibold">Category Distribution</h3>
+        <div className="rounded-xl border border-slate-200/90 p-4 dark:border-slate-800 lg:col-span-7">
+          <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+            Category Distribution
+          </h3>
           {analysis.category_distribution.length === 0 ? (
             <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
               No mapped POIs in this radius to chart.
             </p>
           ) : (
-            <div className="mt-3 space-y-2.5">
-              {analysis.category_distribution.map((item) => (
+            <div className="mt-3.5 space-y-3">
+              {analysis.category_distribution.map((item, idx) => (
                 <div key={item.category} className="space-y-1">
                   <div className="flex items-center justify-between text-xs">
                     <span className="font-medium capitalize text-slate-700 dark:text-slate-200">
                       {item.category}
                     </span>
-                    <span className="text-slate-500 dark:text-slate-400">
+                    <span className="tabular-nums text-slate-500 dark:text-slate-400">
                       {item.count} ({item.share_pct}%)
                     </span>
                   </div>
                   <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
                     <div
-                      className="h-full rounded-full bg-emerald-600"
+                      className={`h-full rounded-full ${barColors[idx % barColors.length]}`}
                       style={{
                         width: `${Math.max(4, (item.count / maxCategoryCount) * 100)}%`,
                       }}
@@ -333,38 +372,40 @@ export function MarketIntelligencePanel({
           )}
         </div>
 
-        <div className="rounded-xl border border-slate-200 p-4 dark:border-slate-800 lg:col-span-5">
-          <h3 className="text-sm font-semibold">Nearby Supporting Facilities</h3>
-          <div className="mt-3 grid grid-cols-2 gap-3">
-            <div className="rounded-lg bg-slate-50 p-3 dark:bg-slate-950/60">
+        <div className="rounded-xl border border-slate-200/90 p-4 dark:border-slate-800 lg:col-span-5">
+          <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+            Nearby Supporting Facilities
+          </h3>
+          <div className="mt-3.5 grid grid-cols-2 gap-3">
+            <div className="rounded-xl border border-slate-200/70 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-950/60">
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 Schools
               </p>
-              <p className="mt-0.5 text-lg font-semibold">
+              <p className="mt-1 text-lg font-bold tabular-nums text-slate-900 dark:text-slate-100">
                 {analysis.nearby_facilities.schools}
               </p>
             </div>
-            <div className="rounded-lg bg-slate-50 p-3 dark:bg-slate-950/60">
+            <div className="rounded-xl border border-slate-200/70 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-950/60">
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 Hospitals / Clinics
               </p>
-              <p className="mt-0.5 text-lg font-semibold">
+              <p className="mt-1 text-lg font-bold tabular-nums text-slate-900 dark:text-slate-100">
                 {analysis.nearby_facilities.hospitals}
               </p>
             </div>
-            <div className="rounded-lg bg-slate-50 p-3 dark:bg-slate-950/60">
+            <div className="rounded-xl border border-slate-200/70 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-950/60">
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 Banks / ATMs
               </p>
-              <p className="mt-0.5 text-lg font-semibold">
+              <p className="mt-1 text-lg font-bold tabular-nums text-slate-900 dark:text-slate-100">
                 {analysis.nearby_facilities.banks}
               </p>
             </div>
-            <div className="rounded-lg bg-slate-50 p-3 dark:bg-slate-950/60">
+            <div className="rounded-xl border border-slate-200/70 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-950/60">
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 Mapped Shops
               </p>
-              <p className="mt-0.5 text-lg font-semibold">
+              <p className="mt-1 text-lg font-bold tabular-nums text-slate-900 dark:text-slate-100">
                 {analysis.nearby_facilities.shops}
               </p>
             </div>

@@ -2,6 +2,8 @@
 
 import { FormEvent, useState } from "react";
 
+import { CalculatorIcon } from "@/components/ui/icons";
+import { Badge } from "@/components/ui/primitives";
 import { calculateFeasibility } from "@/lib/feasibility-api";
 import type {
   FeasibilityRequest,
@@ -33,22 +35,26 @@ function formatInr(value: number): string {
 
 const SCENARIO_STYLES: Record<
   "conservative" | "base" | "optimistic",
-  { title: string; badge: string }
+  { title: string; badge: string; cardBorder: string }
 > = {
   conservative: {
     title: "Conservative (75% demand)",
     badge:
       "bg-amber-50 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300",
+    cardBorder: "border-slate-200/90 dark:border-slate-800",
   },
   base: {
     title: "Base Case (100% demand)",
     badge:
       "bg-emerald-50 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300",
+    cardBorder:
+      "border-emerald-300/90 ring-1 ring-emerald-500/20 dark:border-emerald-800",
   },
   optimistic: {
     title: "Optimistic (125% demand)",
     badge:
-      "bg-indigo-50 text-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300",
+      "bg-teal-50 text-teal-800 dark:bg-teal-950/60 dark:text-teal-300",
+    cardBorder: "border-slate-200/90 dark:border-slate-800",
   },
 };
 
@@ -89,158 +95,186 @@ export function FeasibilityCalculator() {
   return (
     <section
       aria-labelledby="feasibility-heading"
-      className="space-y-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-6"
+      className="space-y-6 rounded-2xl border border-slate-200/90 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-6"
     >
-      <div className="flex flex-col gap-1 border-b border-slate-200 pb-4 dark:border-slate-800 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h2
-            id="feasibility-heading"
-            className="text-lg font-semibold tracking-tight"
-          >
-            Business Feasibility &amp; Financial Scenarios
-          </h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            Model startup investment, break-even timeline, and monthly cashflow
-            across conservative, base, and optimistic demand assumptions.
-          </p>
+      <div className="flex flex-col gap-3 border-b border-slate-200 pb-4 dark:border-slate-800 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-start gap-3">
+          <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-teal-50 text-teal-700 dark:bg-teal-950/60 dark:text-teal-300">
+            <CalculatorIcon className="h-4 w-4" />
+          </div>
+          <div>
+            <h2
+              id="feasibility-heading"
+              className="text-lg font-semibold tracking-tight text-slate-900 dark:text-slate-100"
+            >
+              Business Feasibility &amp; Financial Scenarios
+            </h2>
+            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+              Model startup investment, break-even timeline, and monthly
+              cashflow across conservative, base, and optimistic demand
+              assumptions.
+            </p>
+          </div>
         </div>
         {result && (
-          <span className="inline-flex items-center rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-200">
-            Initial Capital: {formatInr(result.total_initial_investment_inr)}
-          </span>
+          <Badge tone="neutral">
+            Initial Capital:{" "}
+            <span className="ml-1 tabular-nums font-semibold">
+              {formatInr(result.total_initial_investment_inr)}
+            </span>
+          </Badge>
         )}
       </div>
 
-      <form onSubmit={handleSubmit} className="space-y-4">
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <label className="space-y-1 text-xs font-medium text-slate-700 dark:text-slate-300">
-            <span>Business Profile</span>
-            <select
-              value={form.business_type}
-              onChange={(e) =>
-                setForm((prev) => ({
-                  ...prev,
-                  business_type: e.target.value as BusinessType,
-                }))
-              }
-              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-emerald-600 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
-            >
-              {BUSINESS_TYPE_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-          </label>
+      <form onSubmit={handleSubmit} className="space-y-5">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+          {/* Group 1: Business & Capital */}
+          <div className="space-y-3 rounded-xl border border-slate-200/80 bg-slate-50/60 p-4 dark:border-slate-800 dark:bg-slate-950/40">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              1. Business &amp; Capital
+            </p>
+            <label className="block space-y-1 text-xs font-medium text-slate-700 dark:text-slate-300">
+              <span>Business Profile</span>
+              <select
+                value={form.business_type}
+                onChange={(e) =>
+                  setForm((prev) => ({
+                    ...prev,
+                    business_type: e.target.value as BusinessType,
+                  }))
+                }
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-emerald-600 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+              >
+                {BUSINESS_TYPE_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </label>
 
-          <label className="space-y-1 text-xs font-medium text-slate-700 dark:text-slate-300">
-            <span>Startup CapEx (INR)</span>
-            <input
-              type="number"
-              min={1000}
-              step={1000}
-              value={form.startup_capex_inr}
-              onChange={(e) =>
-                updateNumberField("startup_capex_inr", e.target.value)
-              }
-              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-emerald-600 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
-            />
-          </label>
+            <label className="block space-y-1 text-xs font-medium text-slate-700 dark:text-slate-300">
+              <span>Startup CapEx (₹)</span>
+              <input
+                type="number"
+                min={1000}
+                step={1000}
+                value={form.startup_capex_inr}
+                onChange={(e) =>
+                  updateNumberField("startup_capex_inr", e.target.value)
+                }
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm tabular-nums text-slate-900 focus:border-emerald-600 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+              />
+            </label>
 
-          <label className="space-y-1 text-xs font-medium text-slate-700 dark:text-slate-300">
-            <span>Working Capital (INR)</span>
-            <input
-              type="number"
-              min={0}
-              step={1000}
-              value={form.working_capital_inr}
-              onChange={(e) =>
-                updateNumberField("working_capital_inr", e.target.value)
-              }
-              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-emerald-600 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
-            />
-          </label>
+            <label className="block space-y-1 text-xs font-medium text-slate-700 dark:text-slate-300">
+              <span>Working Capital (₹)</span>
+              <input
+                type="number"
+                min={0}
+                step={1000}
+                value={form.working_capital_inr}
+                onChange={(e) =>
+                  updateNumberField("working_capital_inr", e.target.value)
+                }
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm tabular-nums text-slate-900 focus:border-emerald-600 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+              />
+            </label>
+          </div>
 
-          <label className="space-y-1 text-xs font-medium text-slate-700 dark:text-slate-300">
-            <span>Monthly Fixed Cost (INR)</span>
-            <input
-              type="number"
-              min={500}
-              step={500}
-              value={form.monthly_fixed_cost_inr}
-              onChange={(e) =>
-                updateNumberField("monthly_fixed_cost_inr", e.target.value)
-              }
-              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-emerald-600 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
-            />
-          </label>
+          {/* Group 2: Operating Costs */}
+          <div className="space-y-3 rounded-xl border border-slate-200/80 bg-slate-50/60 p-4 dark:border-slate-800 dark:bg-slate-950/40">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              2. Operating Costs
+            </p>
+            <label className="block space-y-1 text-xs font-medium text-slate-700 dark:text-slate-300">
+              <span>Monthly Fixed Cost (₹)</span>
+              <input
+                type="number"
+                min={500}
+                step={500}
+                value={form.monthly_fixed_cost_inr}
+                onChange={(e) =>
+                  updateNumberField("monthly_fixed_cost_inr", e.target.value)
+                }
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm tabular-nums text-slate-900 focus:border-emerald-600 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+              />
+            </label>
 
-          <label className="space-y-1 text-xs font-medium text-slate-700 dark:text-slate-300">
-            <span>Avg. Ticket Size (INR)</span>
-            <input
-              type="number"
-              min={10}
-              step={10}
-              value={form.avg_ticket_size_inr}
-              onChange={(e) =>
-                updateNumberField("avg_ticket_size_inr", e.target.value)
-              }
-              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-emerald-600 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
-            />
-          </label>
+            <label className="block space-y-1 text-xs font-medium text-slate-700 dark:text-slate-300">
+              <span>Operating Days / Month</span>
+              <input
+                type="number"
+                min={1}
+                max={31}
+                step={1}
+                value={form.operating_days_per_month}
+                onChange={(e) =>
+                  updateNumberField("operating_days_per_month", e.target.value)
+                }
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm tabular-nums text-slate-900 focus:border-emerald-600 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+              />
+            </label>
+          </div>
 
-          <label className="space-y-1 text-xs font-medium text-slate-700 dark:text-slate-300">
-            <span>Gross Margin (%)</span>
-            <input
-              type="number"
-              min={1}
-              max={95}
-              step={1}
-              value={form.gross_margin_pct}
-              onChange={(e) =>
-                updateNumberField("gross_margin_pct", e.target.value)
-              }
-              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-emerald-600 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
-            />
-          </label>
+          {/* Group 3: Unit Economics */}
+          <div className="space-y-3 rounded-xl border border-slate-200/80 bg-slate-50/60 p-4 dark:border-slate-800 dark:bg-slate-950/40">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              3. Unit Economics
+            </p>
+            <label className="block space-y-1 text-xs font-medium text-slate-700 dark:text-slate-300">
+              <span>Avg. Ticket Size (₹)</span>
+              <input
+                type="number"
+                min={10}
+                step={10}
+                value={form.avg_ticket_size_inr}
+                onChange={(e) =>
+                  updateNumberField("avg_ticket_size_inr", e.target.value)
+                }
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm tabular-nums text-slate-900 focus:border-emerald-600 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+              />
+            </label>
 
-          <label className="space-y-1 text-xs font-medium text-slate-700 dark:text-slate-300">
-            <span>Est. Daily Customers</span>
-            <input
-              type="number"
-              min={1}
-              max={10000}
-              step={1}
-              value={form.estimated_daily_customers}
-              onChange={(e) =>
-                updateNumberField("estimated_daily_customers", e.target.value)
-              }
-              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-emerald-600 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
-            />
-          </label>
+            <label className="block space-y-1 text-xs font-medium text-slate-700 dark:text-slate-300">
+              <span>Gross Margin (%)</span>
+              <input
+                type="number"
+                min={1}
+                max={95}
+                step={1}
+                value={form.gross_margin_pct}
+                onChange={(e) =>
+                  updateNumberField("gross_margin_pct", e.target.value)
+                }
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm tabular-nums text-slate-900 focus:border-emerald-600 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+              />
+            </label>
 
-          <label className="space-y-1 text-xs font-medium text-slate-700 dark:text-slate-300">
-            <span>Operating Days / Month</span>
-            <input
-              type="number"
-              min={1}
-              max={31}
-              step={1}
-              value={form.operating_days_per_month}
-              onChange={(e) =>
-                updateNumberField("operating_days_per_month", e.target.value)
-              }
-              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-emerald-600 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
-            />
-          </label>
+            <label className="block space-y-1 text-xs font-medium text-slate-700 dark:text-slate-300">
+              <span>Est. Daily Customers</span>
+              <input
+                type="number"
+                min={1}
+                max={10000}
+                step={1}
+                value={form.estimated_daily_customers}
+                onChange={(e) =>
+                  updateNumberField("estimated_daily_customers", e.target.value)
+                }
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm tabular-nums text-slate-900 focus:border-emerald-600 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+              />
+            </label>
+          </div>
         </div>
 
         <div className="flex items-center justify-end">
           <button
             type="submit"
             disabled={loading}
-            className="inline-flex items-center justify-center rounded-lg bg-emerald-600 px-5 py-2 text-sm font-medium text-white shadow-sm transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
+            className="inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
           >
+            <CalculatorIcon className="h-4 w-4" />
             {loading ? "Calculating..." : "Calculate Scenarios"}
           </button>
         </div>
@@ -264,7 +298,7 @@ export function FeasibilityCalculator() {
               return (
                 <article
                   key={item.scenario}
-                  className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-950/50"
+                  className={`rounded-xl border bg-slate-50/70 p-4 dark:bg-slate-950/50 ${style.cardBorder}`}
                 >
                   <span
                     className={`inline-block rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${style.badge}`}
@@ -272,18 +306,20 @@ export function FeasibilityCalculator() {
                     {style.title}
                   </span>
 
-                  <dl className="mt-3 space-y-2 text-xs">
+                  <dl className="mt-3.5 space-y-2 text-xs">
                     <div className="flex justify-between">
                       <dt className="text-slate-500 dark:text-slate-400">
                         Daily Customers
                       </dt>
-                      <dd className="font-semibold">{item.daily_customers}</dd>
+                      <dd className="font-semibold tabular-nums">
+                        {item.daily_customers}
+                      </dd>
                     </div>
                     <div className="flex justify-between">
                       <dt className="text-slate-500 dark:text-slate-400">
                         Monthly Revenue
                       </dt>
-                      <dd className="font-semibold">
+                      <dd className="font-semibold tabular-nums">
                         {formatInr(item.monthly_revenue_inr)}
                       </dd>
                     </div>
@@ -292,7 +328,7 @@ export function FeasibilityCalculator() {
                         Monthly Net Profit
                       </dt>
                       <dd
-                        className={`font-semibold ${
+                        className={`font-bold tabular-nums ${
                           isProfitable
                             ? "text-emerald-700 dark:text-emerald-400"
                             : "text-rose-700 dark:text-rose-400"
@@ -305,7 +341,7 @@ export function FeasibilityCalculator() {
                       <dt className="text-slate-500 dark:text-slate-400">
                         Break-Even Timeline
                       </dt>
-                      <dd className="font-semibold">
+                      <dd className="font-semibold tabular-nums">
                         {item.break_even_months !== null
                           ? `${item.break_even_months} months`
                           : "Not profitable"}
@@ -315,13 +351,15 @@ export function FeasibilityCalculator() {
                       <dt className="text-slate-500 dark:text-slate-400">
                         Annual ROI
                       </dt>
-                      <dd className="font-semibold">{item.annual_roi_pct}%</dd>
+                      <dd className="font-semibold tabular-nums">
+                        {item.annual_roi_pct}%
+                      </dd>
                     </div>
                     <div className="flex justify-between border-t border-slate-200 pt-2 dark:border-slate-800">
                       <dt className="text-slate-500 dark:text-slate-400">
                         Break-Even Daily Customers
                       </dt>
-                      <dd className="font-semibold">
+                      <dd className="font-semibold tabular-nums">
                         {item.break_even_daily_customers} / day
                       </dd>
                     </div>
