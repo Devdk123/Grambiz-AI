@@ -1,3 +1,4 @@
+import { io } from "next/cache";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 
@@ -10,6 +11,7 @@ interface ReportDetailPageProps {
 }
 
 async function ProtectedReportDetailContent({ params }: ReportDetailPageProps) {
+  await io();
   const { report_id } = await params;
   const claims = await getVerifiedUserClaims();
   if (!claims) {

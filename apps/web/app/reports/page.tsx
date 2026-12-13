@@ -1,3 +1,4 @@
+import { io } from "next/cache";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 
@@ -6,6 +7,7 @@ import { ReportsHistoryView } from "@/components/reports/reports-history-view";
 import { getVerifiedUserClaims } from "@/lib/supabase/server";
 
 async function ProtectedReportsContent() {
+  await io();
   const claims = await getVerifiedUserClaims();
   if (!claims) {
     redirect("/auth?next=/reports");
