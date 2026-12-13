@@ -1,9 +1,11 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 
 import { downloadMarketAnalysisCsv } from "@/lib/market-csv";
 import type { MarketAnalysisResponse } from "@/lib/market-types";
+import { ReportsApiError, createSavedReport } from "@/lib/reports-api";
 
 interface MarketIntelligencePanelProps {
   analysis: MarketAnalysisResponse | null;
@@ -35,10 +37,28 @@ export function MarketIntelligencePanel({
     analysisRef: MarketAnalysisResponse;
     filename: string;
   } | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [lastSaved, setLastSaved] = useState<{
+    analysisRef: MarketAnalysisResponse;
+    reportId: string;
+  } | null>(null);
+  const [saveErrorState, setSaveErrorState] = useState<{
+    analysisRef: MarketAnalysisResponse;
+    status: number;
+    message: string;
+  } | null>(null);
 
   const exportFeedback =
     analysis && lastExport?.analysisRef === analysis
       ? `Downloaded ${lastExport.filename}`
+      : null;
+
+  const savedReportId =
+    analysis && lastSaved?.analysisRef === analysis ? lastSaved.reportId : null;
+
+  const saveError =
+    analysis && saveErrorState?.analysisRef === analysis
+      ? saveErrorState
       : null;
 
   function handleExportCsv() {
@@ -47,6 +67,41 @@ export function MarketIntelligencePanel({
     }
     const filename = downloadMarketAnalysisCsv(analysis, locationName);
     setLastExport({ analysisRef: analysis, filename });
+  }
+
+  async function handleSaveReport() {
+    if (!analysis || saving) {
+      return;
+    }
+    setSaving(true);
+    setSaveErrorState(null);
+
+    try {
+      const created = await createSavedReport({
+        lat: analysis.lat,
+        lon: analysis.lon,
+        radius_m: analysis.radius_m,
+        business_type: analysis.business_type,
+        searched_location: locationName ?? null,
+      });
+      setLastSaved({ analysisRef: analysis, reportId: created.report_id });
+    } catch (err) {
+      if (err instanceof ReportsApiError) {
+        setSaveErrorState({
+          analysisRef: analysis,
+          status: err.status,
+          message: err.message,
+        });
+      } else {
+        setSaveErrorState({
+          analysisRef: analysis,
+          status: 0,
+          message: "Unable to save market report.",
+        });
+      }
+    } finally {
+      setSaving(false);
+    }
   }
   if (loading) {
     return (
@@ -123,14 +178,56 @@ export function MarketIntelligencePanel({
           </span>
           <button
             type="button"
+            onClick={handleSaveReport}
+            disabled={!analysis || loading || saving}
+            aria-label="Save market report"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white shadow-sm transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {saving ? "Saving..." : savedReportId ? "Saved" : "Save Report"}
+          </button>
+          <button
+            type="button"
             onClick={handleExportCsv}
             disabled={!analysis || loading}
+            aria-label="Export market analysis as CSV"
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
           >
             Export CSV
           </button>
         </div>
       </div>
+
+      {savedReportId && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-700 dark:border-emerald-900/60 dark:bg-emerald-950/50 dark:text-emerald-300"
+        >
+          <span>Market report saved to your account.</span>
+          <Link
+            href={`/reports/${savedReportId}`}
+            className="font-semibold underline hover:no-underline"
+          >
+            View Saved Report →
+          </Link>
+        </div>
+      )}
+
+      {saveError && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/50 dark:text-rose-300"
+        >
+          <span>{saveError.message}</span>
+          {saveError.status === 401 && (
+            <Link
+              href="/auth?next=/"
+              className="font-semibold underline hover:no-underline"
+            >
+              Sign In →
+            </Link>
+          )}
+        </div>
+      )}
 
       {exportFeedback && (
         <div

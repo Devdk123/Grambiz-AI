@@ -9,9 +9,16 @@ import {
   isSupabaseBrowserConfigured,
 } from "@/lib/supabase/client";
 
-export function AuthForm({ initialError }: { initialError?: string | null }) {
+interface AuthFormProps {
+  initialError?: string | null;
+  nextPath?: string;
+}
+
+export function AuthForm({ initialError, nextPath = "/" }: AuthFormProps) {
   const router = useRouter();
   const configured = isSupabaseBrowserConfigured();
+  const safeNext =
+    nextPath.startsWith("/") && !nextPath.startsWith("//") ? nextPath : "/";
 
   const [mode, setMode] = useState<"signin" | "signup">("signin");
   const [email, setEmail] = useState("");
@@ -56,12 +63,12 @@ export function AuthForm({ initialError }: { initialError?: string | null }) {
           setError(signInError.message);
           return;
         }
-        router.push("/");
+        router.push(safeNext);
         router.refresh();
         return;
       }
 
-      const redirectTo = `${window.location.origin}/auth/callback`;
+      const redirectTo = `${window.location.origin}/auth/callback?next=${encodeURIComponent(safeNext)}`;
       const { data, error: signUpError } = await supabase.auth.signUp({
         email: email.trim(),
         password,
@@ -79,7 +86,7 @@ export function AuthForm({ initialError }: { initialError?: string | null }) {
           "Account created. Please check your email inbox and click the confirmation link before signing in.",
         );
       } else {
-        router.push("/");
+        router.push(safeNext);
         router.refresh();
       }
     } catch (err) {

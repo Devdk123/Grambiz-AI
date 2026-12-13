@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { AuthForm } from "@/components/auth/auth-form";
 
 interface AuthPageProps {
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{ error?: string; next?: string }>;
 }
 
 async function AuthPageContent({ searchParams }: AuthPageProps) {
@@ -15,7 +15,11 @@ async function AuthPageContent({ searchParams }: AuthPageProps) {
         ? "Supabase public configuration is missing."
         : null;
 
-  return <AuthForm initialError={errorMessage} />;
+  const rawNext = params.next ?? "/";
+  const nextPath =
+    rawNext.startsWith("/") && !rawNext.startsWith("//") ? rawNext : "/";
+
+  return <AuthForm initialError={errorMessage} nextPath={nextPath} />;
 }
 
 export default function AuthPage({ searchParams }: AuthPageProps) {
