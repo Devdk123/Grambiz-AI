@@ -174,8 +174,10 @@ class MarketReportUnitTests(unittest.TestCase):
         self.assertEqual(res.linked_nearby_poi_count, 1)
         self.assertEqual(res.unlinked_place_ids, ["way/999900012"])
         mock_cursor.executemany.assert_awaited_once()
-        # Verify JSONB parameters passed (user_id is index 0, metrics index 6, warnings index 7)
-        insert_params = mock_cursor.execute.call_args_list[0][0][1]
+        # Verify set_config('grambiz.user_id', ..., true) ran first, then JSONB insert params
+        set_cfg_sql = mock_cursor.execute.call_args_list[0][0][0]
+        self.assertIn("set_config('grambiz.user_id'", set_cfg_sql)
+        insert_params = mock_cursor.execute.call_args_list[1][0][1]
         self.assertIsInstance(insert_params[6], Jsonb)
         self.assertIsInstance(insert_params[7], Jsonb)
 
@@ -239,6 +241,10 @@ class MarketReportUnitTests(unittest.TestCase):
 
         mock_conn = MagicMock()
         mock_conn.cursor.return_value = cursor_cm
+        tx_cm = MagicMock()
+        tx_cm.__aenter__ = AsyncMock(return_value=None)
+        tx_cm.__aexit__ = AsyncMock(return_value=False)
+        mock_conn.transaction.return_value = tx_cm
         conn_cm = MagicMock()
         conn_cm.__aenter__ = AsyncMock(return_value=mock_conn)
         conn_cm.__aexit__ = AsyncMock(return_value=False)

@@ -21,6 +21,15 @@ from app.schemas.market_reports import (
 
 MAX_PAGE_SIZE = 100
 
+SET_USER_CONTEXT_SQL = "SELECT set_config('grambiz.user_id', %s, true);"
+
+
+async def _set_tx_user_context(cur: Any, user_id: UUID) -> None:
+    """Bind verified user_id to the current PostgreSQL transaction for RLS defense in depth."""
+    if not isinstance(user_id, UUID):
+        raise ValueError("Authenticated user_id UUID is required.")
+    await cur.execute(SET_USER_CONTEXT_SQL, (str(user_id),))
+
 INSERT_MARKET_REPORT_SQL = """
 INSERT INTO grambiz.market_reports (
     user_id,
@@ -145,6 +154,7 @@ async def create_market_report(
     async with pool.connection() as conn:
         async with conn.transaction():
             async with conn.cursor() as cur:
+                await _set_tx_user_context(cur, user_id)
                 await cur.execute(
                     INSERT_MARKET_REPORT_SQL,
                     (
@@ -257,13 +267,15 @@ async def list_market_reports(
     """
 
     async with pool.connection() as conn:
-        async with conn.cursor() as cur:
-            await cur.execute(count_sql, filter_params)
-            count_row = await cur.fetchone()
-            total_count = int(count_row[0]) if count_row else 0
+        async with conn.transaction():
+            async with conn.cursor() as cur:
+                await _set_tx_user_context(cur, user_id)
+                await cur.execute(count_sql, filter_params)
+                count_row = await cur.fetchone()
+                total_count = int(count_row[0]) if count_row else 0
 
-            await cur.execute(list_sql, (*filter_params, page_size, offset))
-            rows = await cur.fetchall()
+                await cur.execute(list_sql, (*filter_params, page_size, offset))
+                rows = await cur.fetchall()
 
     items: list[MarketReportSummary] = []
     for row in rows:
@@ -348,14 +360,16 @@ async def get_market_report(
     """
 
     async with pool.connection() as conn:
-        async with conn.cursor() as cur:
-            await cur.execute(report_sql, (parsed_uuid, user_id))
-            row = await cur.fetchone()
-            if row is None:
-                return None
+        async with conn.transaction():
+            async with conn.cursor() as cur:
+                await _set_tx_user_context(cur, user_id)
+                await cur.execute(report_sql, (parsed_uuid, user_id))
+                row = await cur.fetchone()
+                if row is None:
+                    return None
 
-            await cur.execute(links_sql, (parsed_uuid, user_id))
-            link_rows = await cur.fetchall()
+                await cur.execute(links_sql, (parsed_uuid, user_id))
+                link_rows = await cur.fetchall()
 
     linked_places = [
         LinkedReportPlace(
