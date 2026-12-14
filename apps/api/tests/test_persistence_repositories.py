@@ -309,22 +309,35 @@ class PersistenceLiveIntegrationTests(unittest.TestCase):
                 o_expired = await get_overpass_cache(pool, test_overpass_key)
                 self.assertIsNone(o_expired)
             finally:
-                # Strict cleanup of only our synthetic test rows.
-                async with pool.connection() as conn:
-                    async with conn.transaction():
-                        async with conn.cursor() as cur:
-                            await cur.execute(
-                                "DELETE FROM grambiz.places WHERE source = 'osm' AND osm_type = 'node' AND osm_id = %s;",
-                                (test_osm_id,),
-                            )
-                            await cur.execute(
-                                "DELETE FROM grambiz.location_search_cache WHERE normalized_query = %s;",
-                                (test_query,),
-                            )
-                            await cur.execute(
-                                "DELETE FROM grambiz.overpass_cache WHERE cache_key = %s;",
-                                (test_overpass_key,),
-                            )
+                # Strict cleanup of only our synthetic test rows using admin URI when available
+                # because the runtime role intentionally lacks DELETE privileges.
+                admin_url = os.getenv("DATABASE_ADMIN_URL")
+                cleanup_pool = (
+                    build_pool(settings.model_copy(update={"database_url": admin_url}))
+                    if admin_url
+                    else pool
+                )
+                if cleanup_pool is not pool:
+                    await cleanup_pool.open(wait=True, timeout=15.0)
+                try:
+                    async with cleanup_pool.connection() as conn:
+                        async with conn.transaction():
+                            async with conn.cursor() as cur:
+                                await cur.execute(
+                                    "DELETE FROM grambiz.places WHERE source = 'osm' AND osm_type = 'node' AND osm_id = %s;",
+                                    (test_osm_id,),
+                                )
+                                await cur.execute(
+                                    "DELETE FROM grambiz.location_search_cache WHERE normalized_query = %s;",
+                                    (test_query,),
+                                )
+                                await cur.execute(
+                                    "DELETE FROM grambiz.overpass_cache WHERE cache_key = %s;",
+                                    (test_overpass_key,),
+                                )
+                finally:
+                    if cleanup_pool is not pool:
+                        await cleanup_pool.close()
                 await pool.close()
 
         asyncio.run(_run(), loop_factory=asyncio.SelectorEventLoop)
