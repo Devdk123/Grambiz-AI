@@ -1,13 +1,15 @@
 """Pydantic schemas for deterministic business feasibility and financial scenarios."""
 
 from typing import Literal
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.schemas.market import BusinessType
 
 
 class FeasibilityRequest(BaseModel):
     """User-supplied financial assumptions for evaluating a small-town business."""
+
+    model_config = ConfigDict(allow_inf_nan=False)
 
     business_type: BusinessType
     startup_capex_inr: float = Field(..., gt=0, le=100_000_000)

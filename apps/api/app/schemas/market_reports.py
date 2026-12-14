@@ -3,7 +3,7 @@
 from datetime import datetime
 from typing import Any
 from uuid import UUID
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.schemas.market import BusinessType, MarketAnalysisResponse
 
@@ -11,11 +11,25 @@ from app.schemas.market import BusinessType, MarketAnalysisResponse
 class CreateMarketReportRequest(BaseModel):
     """Server-evaluated input parameters for creating a saved market report."""
 
+    model_config = ConfigDict(allow_inf_nan=False)
+
     lat: float = Field(..., ge=-90.0, le=90.0)
     lon: float = Field(..., ge=-180.0, le=180.0)
     radius_m: int = Field(default=1000, ge=100, le=2000)
     business_type: BusinessType
     searched_location: str | None = Field(default=None, max_length=250)
+
+    @field_validator("searched_location")
+    @classmethod
+    def sanitize_location(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        if not cleaned:
+            return None
+        if any(ord(ch) < 32 for ch in cleaned):
+            raise ValueError("Location name contains invalid control characters.")
+        return cleaned
 
 
 class MarketReportSaveResult(BaseModel):

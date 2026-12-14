@@ -3,7 +3,7 @@
 import os
 from functools import lru_cache
 from pathlib import Path
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 API_BASE_DIR = Path(__file__).resolve().parents[2]
 
@@ -27,9 +27,18 @@ def _load_local_env() -> None:
 _load_local_env()
 
 
-def _parse_origins(raw: str) -> list[str]:
-    """Parse a comma-separated list of CORS origins."""
-    return [origin.strip() for origin in raw.split(",") if origin.strip()]
+def _parse_csv_list(raw: str) -> list[str]:
+    """Parse a comma-separated environment setting into stripped non-empty items."""
+    return [item.strip() for item in raw.split(",") if item.strip()]
+
+
+def _parse_bool(raw: str, default: bool = False) -> bool:
+    val = raw.strip().lower()
+    if val in {"1", "true", "yes", "on"}:
+        return True
+    if val in {"0", "false", "no", "off"}:
+        return False
+    return default
 
 
 class Settings(BaseModel):
@@ -38,10 +47,50 @@ class Settings(BaseModel):
     app_name: str = Field(default="GramBiz AI API")
     app_version: str = Field(default="0.1.0")
     environment: str = Field(default_factory=lambda: os.getenv("ENVIRONMENT", "development"))
+    enable_api_docs: bool = Field(
+        default_factory=lambda: _parse_bool(
+            os.getenv("ENABLE_API_DOCS", "true" if os.getenv("ENVIRONMENT", "development") != "production" else "false")
+        )
+    )
     cors_origins: list[str] = Field(
-        default_factory=lambda: _parse_origins(
+        default_factory=lambda: _parse_csv_list(
             os.getenv("CORS_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000")
         )
+    )
+    allowed_hosts: list[str] = Field(
+        default_factory=lambda: _parse_csv_list(
+            os.getenv("ALLOWED_HOSTS", "localhost,127.0.0.1,testserver")
+        )
+    )
+    trusted_proxy_ips: list[str] = Field(
+        default_factory=lambda: _parse_csv_list(os.getenv("TRUSTED_PROXY_IPS", ""))
+    )
+    max_request_body_bytes: int = Field(
+        default_factory=lambda: int(os.getenv("MAX_REQUEST_BODY_BYTES", "65536"))
+    )
+    rate_limit_enabled: bool = Field(
+        default_factory=lambda: _parse_bool(os.getenv("RATE_LIMIT_ENABLED", "true"), default=True)
+    )
+    rate_limit_window_seconds: int = Field(
+        default_factory=lambda: int(os.getenv("RATE_LIMIT_WINDOW_SECONDS", "60"))
+    )
+    rate_limit_locations_per_window: int = Field(
+        default_factory=lambda: int(os.getenv("RATE_LIMIT_LOCATIONS_PER_MIN", "30"))
+    )
+    rate_limit_places_per_window: int = Field(
+        default_factory=lambda: int(os.getenv("RATE_LIMIT_PLACES_PER_MIN", "30"))
+    )
+    rate_limit_market_per_window: int = Field(
+        default_factory=lambda: int(os.getenv("RATE_LIMIT_MARKET_PER_MIN", "20"))
+    )
+    rate_limit_feasibility_per_window: int = Field(
+        default_factory=lambda: int(os.getenv("RATE_LIMIT_FEASIBILITY_PER_MIN", "60"))
+    )
+    rate_limit_reports_read_per_window: int = Field(
+        default_factory=lambda: int(os.getenv("RATE_LIMIT_REPORTS_READ_PER_MIN", "60"))
+    )
+    rate_limit_reports_write_per_window: int = Field(
+        default_factory=lambda: int(os.getenv("RATE_LIMIT_REPORTS_WRITE_PER_MIN", "15"))
     )
     nominatim_base_url: str = Field(
         default_factory=lambda: os.getenv(
@@ -81,6 +130,14 @@ class Settings(BaseModel):
         default_factory=lambda: (os.getenv("SUPABASE_URL") or "").strip().rstrip("/") or None
     )
     supabase_jwks_cache_ttl_seconds: int = Field(default=300)
+
+    @field_validator("cors_origins")
+    @classmethod
+    def validate_cors_origins(cls, origins: list[str]) -> list[str]:
+        """Disallow wildcard origins because credentialed requests are enabled."""
+        if any(origin == "*" for origin in origins):
+            raise ValueError("Wildcard '*' CORS origin is not allowed with credentials.")
+        return origins
 
 
 @lru_cache

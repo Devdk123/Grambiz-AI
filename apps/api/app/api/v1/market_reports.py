@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response,
 from psycopg_pool import AsyncConnectionPool
 
 from app.core.auth import AuthenticatedUser, get_current_user
+from app.core.rate_limit import rate_limit_by_user
 from app.repositories.market_reports import MAX_PAGE_SIZE
 from app.schemas.market import BusinessType
 from app.schemas.market_reports import (
@@ -40,6 +41,13 @@ def _set_private_cache_headers(response: Response) -> None:
     "",
     response_model=MarketReportCreateResponse,
     status_code=status.HTTP_201_CREATED,
+    dependencies=[
+        Depends(
+            rate_limit_by_user(
+                "reports_write", lambda s: s.rate_limit_reports_write_per_window
+            )
+        )
+    ],
 )
 async def create_market_report_endpoint(
     request: Request,
@@ -67,7 +75,17 @@ async def create_market_report_endpoint(
     )
 
 
-@router.get("", response_model=PaginatedMarketReports)
+@router.get(
+    "",
+    response_model=PaginatedMarketReports,
+    dependencies=[
+        Depends(
+            rate_limit_by_user(
+                "reports_read", lambda s: s.rate_limit_reports_read_per_window
+            )
+        )
+    ],
+)
 async def list_market_reports_endpoint(
     request: Request,
     response: Response,
@@ -88,7 +106,17 @@ async def list_market_reports_endpoint(
     )
 
 
-@router.get("/{report_id}", response_model=MarketReportDetail)
+@router.get(
+    "/{report_id}",
+    response_model=MarketReportDetail,
+    dependencies=[
+        Depends(
+            rate_limit_by_user(
+                "reports_read", lambda s: s.rate_limit_reports_read_per_window
+            )
+        )
+    ],
+)
 async def get_market_report_endpoint(
     report_id: UUID,
     request: Request,

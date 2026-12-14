@@ -1,18 +1,27 @@
 """Nearby OpenStreetMap POI discovery endpoints backed by Overpass."""
 
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, Depends, Query, Request
 
+from app.core.rate_limit import rate_limit_by_ip
 from app.schemas.discovery import PlaceCategory, PlaceFeatureCollection
 from app.services.overpass import find_nearby_places
 
 router = APIRouter(prefix="/places", tags=["Places"])
 
 
-@router.get("/nearby", response_model=PlaceFeatureCollection)
+@router.get(
+    "/nearby",
+    response_model=PlaceFeatureCollection,
+    dependencies=[
+        Depends(
+            rate_limit_by_ip("places_nearby", lambda s: s.rate_limit_places_per_window)
+        )
+    ],
+)
 async def get_nearby_places(
     request: Request,
-    lat: float = Query(..., ge=-90.0, le=90.0, description="Latitude in decimal degrees."),
-    lon: float = Query(..., ge=-180.0, le=180.0, description="Longitude in decimal degrees."),
+    lat: float = Query(..., ge=-90.0, le=90.0, allow_inf_nan=False, description="Latitude in decimal degrees."),
+    lon: float = Query(..., ge=-180.0, le=180.0, allow_inf_nan=False, description="Longitude in decimal degrees."),
     radius_m: int = Query(
         default=1000,
         ge=100,
