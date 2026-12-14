@@ -1,0 +1,23 @@
+# Exclude local environments, secrets, tests, caches, and certificates from container context
+.env
+.env.*
+!.env.example
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+tests/
+migrations/
+certs/
+*.crt
+*.pem
+*.key
+*.log
+.git/
+.gitignore
+Dockerfile
+.dockerignore
