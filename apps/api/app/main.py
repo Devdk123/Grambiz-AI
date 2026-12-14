@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 import logging
 import re
 import sys
+import time
 from uuid import uuid4
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
@@ -15,7 +16,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from app.api.v1.router import api_v1_router
-from app.core.config import get_settings
+from app.core.config import get_settings, validate_production_settings
 from app.core.database import check_db_readiness, close_db_pool, init_db_pool
 from app.core.exceptions import UpstreamServiceError
 from app.core.logging import configure_logging, request_id_ctx
@@ -32,7 +33,14 @@ _REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 
 @asynccontextmanager
 async def lifespan(app_instance: FastAPI):
-    """Manage startup and shutdown of the database connection pool and rate limiter."""
+    """Validate production config, then manage database pool and rate limiter lifecycle."""
+    runtime_settings = get_settings()
+    if runtime_settings.environment.lower() == "production":
+        issues = validate_production_settings(runtime_settings)
+        if issues:
+            raise RuntimeError(
+                "Missing or invalid production configuration: " + ", ".join(issues)
+            )
     app_instance.state.rate_limiter = InMemoryRateLimitBackend()
     await init_db_pool(app_instance)
     try:
@@ -61,10 +69,12 @@ class _RequestTooLargeError(Exception):
 
 @app.middleware("http")
 async def security_and_correlation_middleware(request: Request, call_next):
-    """Bind request correlation ID, enforce body size limit, and set security headers."""
+    """Bind request correlation ID, enforce body size limit, log latency, and set security headers."""
     raw_req_id = request.headers.get("x-request-id", "")
     req_id = raw_req_id if _REQUEST_ID_PATTERN.match(raw_req_id) else uuid4().hex
     token = request_id_ctx.set(req_id)
+    start_ts = time.perf_counter()
+    status_code = 500
 
     try:
         max_bytes = get_settings().max_request_body_bytes
@@ -72,6 +82,7 @@ async def security_and_correlation_middleware(request: Request, call_next):
         if content_length is not None:
             try:
                 if int(content_length) > max_bytes:
+                    status_code = 413
                     resp = JSONResponse(
                         status_code=413,
                         content={
@@ -83,6 +94,7 @@ async def security_and_correlation_middleware(request: Request, call_next):
                     resp.headers["X-Request-ID"] = req_id
                     return resp
             except ValueError:
+                status_code = 400
                 resp = JSONResponse(
                     status_code=400,
                     content={
@@ -122,6 +134,7 @@ async def security_and_correlation_middleware(request: Request, call_next):
                 },
             )
 
+        status_code = response.status_code
         response.headers["X-Request-ID"] = req_id
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
@@ -131,6 +144,25 @@ async def security_and_correlation_middleware(request: Request, call_next):
         )
         return response
     finally:
+        duration_ms = (time.perf_counter() - start_ts) * 1000.0
+        route = request.scope.get("route")
+        route_path = getattr(route, "path", request.url.path)
+        error_class = (
+            "server_error"
+            if status_code >= 500
+            else "client_error"
+            if status_code >= 400
+            else "none"
+        )
+        log_fn = logger.error if status_code >= 500 else logger.info
+        log_fn(
+            "http_request method=%s route=%s status=%s duration_ms=%.2f error_class=%s",
+            request.method,
+            route_path,
+            status_code,
+            duration_ms,
+            error_class,
+        )
         request_id_ctx.reset(token)
 
 
@@ -261,6 +293,18 @@ def health_check() -> HealthResponse:
     """Return service liveness and environment metadata."""
     return HealthResponse(
         status="ok",
+        service="grambiz-ai-api",
+        version=settings.app_version,
+        environment=settings.environment,
+        timestamp=datetime.now(timezone.utc).isoformat(),
+    )
+
+
+@app.get("/health/live", response_model=HealthResponse, tags=["Health"])
+def liveness_check() -> HealthResponse:
+    """Process liveness probe independent of PostgreSQL connectivity."""
+    return HealthResponse(
+        status="alive",
         service="grambiz-ai-api",
         version=settings.app_version,
         environment=settings.environment,

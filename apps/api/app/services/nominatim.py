@@ -126,12 +126,14 @@ async def search_locations(
                     params=params,
                 )
         except httpx.TimeoutException as exc:
+            logger.warning("upstream_error provider=nominatim error_class=timeout")
             raise UpstreamServiceError(
                 status_code=504,
                 message="Location search timed out while contacting Nominatim.",
                 provider="nominatim",
             ) from exc
         except httpx.RequestError as exc:
+            logger.warning("upstream_error provider=nominatim error_class=connection_error")
             raise UpstreamServiceError(
                 status_code=503,
                 message="Location search provider is currently unavailable.",
@@ -139,20 +141,34 @@ async def search_locations(
             ) from exc
 
     if response.status_code == 429:
+        logger.warning("upstream_error provider=nominatim error_class=rate_limited")
         raise UpstreamServiceError(
             status_code=429,
             message="Location search rate limit reached. Please wait a moment and try again.",
             provider="nominatim",
         )
     if response.status_code >= 400:
+        logger.warning(
+            "upstream_error provider=nominatim error_class=http_status status=%s",
+            response.status_code,
+        )
         raise UpstreamServiceError(
             status_code=502,
             message=f"Location search provider returned HTTP {response.status_code}.",
             provider="nominatim",
         )
 
-    raw_items = response.json()
+    try:
+        raw_items = response.json()
+    except ValueError as exc:
+        logger.warning("upstream_error provider=nominatim error_class=invalid_json")
+        raise UpstreamServiceError(
+            status_code=502,
+            message="Invalid JSON response from location search provider.",
+            provider="nominatim",
+        ) from exc
     if not isinstance(raw_items, list):
+        logger.warning("upstream_error provider=nominatim error_class=invalid_schema")
         raise UpstreamServiceError(
             status_code=502,
             message="Unexpected response format from location search provider.",

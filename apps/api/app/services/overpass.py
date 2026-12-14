@@ -288,12 +288,14 @@ async def find_nearby_places_with_timestamp(
                     data={"data": overpass_ql},
                 )
         except httpx.TimeoutException as exc:
+            logger.warning("upstream_error provider=overpass error_class=timeout")
             raise UpstreamServiceError(
                 status_code=504,
                 message="Nearby business query timed out at Overpass API.",
                 provider="overpass",
             ) from exc
         except httpx.RequestError as exc:
+            logger.warning("upstream_error provider=overpass error_class=connection_error")
             raise UpstreamServiceError(
                 status_code=503,
                 message="Overpass API is currently unavailable.",
@@ -302,21 +304,35 @@ async def find_nearby_places_with_timestamp(
 
     # Respect HTTP 429 and avoid automatic retry loops.
     if response.status_code == 429:
+        logger.warning("upstream_error provider=overpass error_class=rate_limited")
         raise UpstreamServiceError(
             status_code=429,
             message="OpenStreetMap Overpass API rate limit reached. Please retry later.",
             provider="overpass",
         )
     if response.status_code >= 400:
+        logger.warning(
+            "upstream_error provider=overpass error_class=http_status status=%s",
+            response.status_code,
+        )
         raise UpstreamServiceError(
             status_code=502,
             message=f"Overpass API returned HTTP {response.status_code}.",
             provider="overpass",
         )
 
-    payload = response.json()
+    try:
+        payload = response.json()
+    except ValueError as exc:
+        logger.warning("upstream_error provider=overpass error_class=invalid_json")
+        raise UpstreamServiceError(
+            status_code=502,
+            message="Invalid JSON response from Overpass API.",
+            provider="overpass",
+        ) from exc
     elements = payload.get("elements") if isinstance(payload, dict) else None
     if not isinstance(elements, list):
+        logger.warning("upstream_error provider=overpass error_class=invalid_schema")
         raise UpstreamServiceError(
             status_code=502,
             message="Unexpected response format from Overpass API.",

@@ -144,3 +144,23 @@ class Settings(BaseModel):
 def get_settings() -> Settings:
     """Return cached application settings."""
     return Settings()
+
+
+def validate_production_settings(settings: Settings) -> list[str]:
+    """Return names of missing or unsafe settings for production (never values)."""
+    issues: list[str] = []
+    if not settings.database_url:
+        issues.append("DATABASE_URL")
+    if not settings.database_ssl_root_cert:
+        issues.append("DATABASE_SSL_ROOT_CERT")
+    if not settings.supabase_url:
+        issues.append("SUPABASE_URL")
+    if not settings.cors_origins:
+        issues.append("CORS_ORIGINS")
+    if not settings.allowed_hosts:
+        issues.append("ALLOWED_HOSTS")
+
+    admin_url = os.getenv("DATABASE_ADMIN_URL")
+    if admin_url and settings.database_url and admin_url.strip() == settings.database_url.strip():
+        issues.append("DATABASE_URL (must not use DATABASE_ADMIN_URL)")
+    return issues
